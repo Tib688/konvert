@@ -38,8 +38,7 @@
     "mac": {
       "category": "public.app-category.video",
       "target": [
-        "dmg",
-        "zip"
+        "dmg"
       ],
       "identity": null,
       "icon": "build/icon.png"
@@ -61,9 +60,6 @@
     },
     "portable": {
       "artifactName": "Konvert-Portable-${version}.exe"
-    },
-    "publish": {
-      "provider": "github"
     },
     "electronLanguages": [
       "fr",

@@ -1,17 +1,41 @@
 name: Build & Release
 
-# Crée une release GitHub avec les installateurs Mac et Windows
-# à chaque tag "v*" (ex : git tag v1.0.0 && git push --tags).
+# Crée une release GitHub publique avec les installateurs Mac et Windows
+# à chaque tag "v*" (ex : npm version patch && git push --follow-tags).
 on:
   push:
     tags: ['v*']
-  workflow_dispatch:
 
 permissions:
   contents: write
 
 jobs:
+  # Une seule release, créée avant les builds pour qu'ils y déposent tous leurs fichiers
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Créer la release
+        run: |
+          gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "Konvert $GITHUB_REF_NAME" --notes "$NOTES"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NOTES: |
+            ## Télécharger
+            | Système | Fichier |
+            | --- | --- |
+            | Mac Apple Silicon (M1, M2, M3, M4…) | `Konvert-…-mac-arm64.dmg` |
+            | Mac Intel | `Konvert-…-mac-x64.dmg` |
+            | Windows (installateur) | `Konvert-Setup-….exe` |
+            | Windows (sans installation) | `Konvert-Portable-….exe` |
+
+            **Mac :** après avoir glissé Konvert dans Applications, lance une fois dans le Terminal :
+            `xattr -cr /Applications/Konvert.app`
+
+            **Windows :** si SmartScreen bloque, clique sur « Informations complémentaires » → « Exécuter quand même ».
+
   build:
+    needs: release
     strategy:
       fail-fast: false
       matrix:
@@ -27,9 +51,9 @@ jobs:
             target: --win --x64
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
@@ -43,8 +67,17 @@ jobs:
       - name: Générer l'icône
         run: npm run icon
 
-      - name: Construire et publier
-        run: npx electron-builder ${{ matrix.target }} --publish always
+      - name: Construire
+        run: npx electron-builder ${{ matrix.target }} --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: false
+
+      - name: Ajouter les fichiers à la release
+        shell: bash
+        run: |
+          shopt -s nullglob
+          files=(dist/Konvert-*.dmg dist/Konvert-*.exe)
+          ls -la "${files[@]}"
+          gh release upload "$GITHUB_REF_NAME" "${files[@]}" --clobber --repo "$GITHUB_REPOSITORY"
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          CSC_IDENTITY_AUTO_DISCOVERY: false
