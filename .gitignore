@@ -1,3 +1,6 @@
 node_modules/
 dist/
 .DS_Store
+promo/stills/
+promo/sfx.wav
+promo/konvert-promo-muet.mp4

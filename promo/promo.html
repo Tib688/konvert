@@ -1,0 +1,517 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Konvert, vidéo de présentation</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1920px; height: 1080px; overflow: hidden; background: #000; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Inter, Helvetica, Arial, sans-serif; -webkit-font-smoothing: antialiased; }
+  #stage { position: absolute; inset: 0; overflow: hidden; background: #0b0c10; }
+  .abs { position: absolute; }
+  .center { left: 50%; top: 50%; }
+  .caption { color: #fff; font-weight: 800; letter-spacing: -0.02em; white-space: nowrap; text-align: center; }
+
+  /* ---------- Fond Konvert ---------- */
+  #glowA, #glowB { width: 1400px; height: 1400px; border-radius: 50%; filter: blur(40px); }
+  #glowA { background: radial-gradient(circle, rgba(124,92,255,.55), rgba(124,92,255,0) 65%); }
+  #glowB { background: radial-gradient(circle, rgba(255,79,139,.42), rgba(255,79,139,0) 65%); }
+
+  /* ---------- Convertisseur "classique" ---------- */
+  #oldBg { inset: 0; background: #d9d9de; }
+  #redVignette { inset: 0; background: radial-gradient(ellipse at center, rgba(255,0,0,0) 40%, rgba(200,0,0,.55) 100%); pointer-events: none; }
+  #browser { left: 210px; top: 110px; width: 1500px; height: 860px; background: #fff; border-radius: 14px; box-shadow: 0 30px 80px rgba(0,0,0,.35); overflow: hidden; font-family: Arial, Helvetica, sans-serif; }
+  .chrome { height: 56px; background: #ececf0; display: flex; align-items: center; gap: 10px; padding: 0 18px; border-bottom: 1px solid #d0d0d6; }
+  .chrome i { width: 14px; height: 14px; border-radius: 50%; display: inline-block; }
+  .urlbar { margin-left: 18px; flex: 1; height: 34px; border-radius: 17px; background: #fff; border: 1px solid #ccc; color: #555; font-size: 17px; display: flex; align-items: center; padding: 0 16px; }
+  .site { padding: 0; position: relative; height: 804px; background: #f6f6f6; }
+  .adtop { height: 120px; background: repeating-linear-gradient(45deg, #ffe600, #ffe600 30px, #ff3b3b 30px, #ff3b3b 60px); display: flex; align-items: center; justify-content: center; }
+  .adtop span { background: #000; color: #ffe600; font-weight: 900; font-size: 44px; padding: 6px 26px; letter-spacing: .04em; }
+  .sidead { position: absolute; top: 150px; width: 210px; height: 600px; background: linear-gradient(#3cf, #06f); color: #fff; font-weight: 900; font-size: 30px; text-align: center; padding-top: 220px; }
+  .sitebody { position: absolute; left: 260px; right: 260px; top: 160px; text-align: center; }
+  .sitetitle { font-size: 46px; font-weight: 900; color: #222; }
+  .sitetitle b { color: #e3007d; }
+  .sitesub { font-size: 20px; color: #777; margin-top: 8px; }
+  .oldinput { margin: 34px auto 0; width: 820px; height: 70px; border: 3px solid #bbb; border-radius: 6px; background: #fff; font-size: 24px; color: #333; text-align: left; padding: 0 20px; display: flex; align-items: center; }
+  .oldbtn { margin: 24px auto 0; width: 420px; height: 76px; border-radius: 8px; background: #19b33a; color: #fff; font-size: 34px; font-weight: 900; display: flex; align-items: center; justify-content: center; box-shadow: 0 6px 0 #0d7a24; }
+  .oldprog { margin: 40px auto 0; width: 820px; }
+  .oldprog .track { height: 30px; background: #ddd; border-radius: 4px; overflow: hidden; }
+  .oldprog .fill { height: 100%; width: 0; background: repeating-linear-gradient(45deg, #f90, #f90 14px, #fb3 14px, #fb3 28px); }
+  .oldprog .label { margin-top: 10px; font-size: 22px; color: #555; }
+
+  .popup { position: absolute; background: #fff; border-radius: 10px; box-shadow: 0 18px 50px rgba(0,0,0,.35); border: 1px solid #ccc; font-family: Arial, Helvetica, sans-serif; overflow: hidden; }
+  .popup .ph { background: #e9e9ee; height: 34px; display: flex; align-items: center; justify-content: flex-end; padding: 0 12px; color: #999; font-size: 18px; }
+  .popup .pb { padding: 20px 24px 24px; font-size: 24px; color: #222; line-height: 1.3; }
+  .popup .pb b { display: block; font-size: 30px; margin-bottom: 8px; }
+  .popup .pbtn { display: inline-block; margin-top: 14px; padding: 12px 22px; border-radius: 8px; font-weight: 900; color: #fff; font-size: 22px; }
+  .tag { position: absolute; top: 40px; left: 10px; font-size: 13px; background: #ff0; color: #000; padding: 1px 6px; font-weight: 700; }
+
+  .stamp { position: absolute; font-weight: 900; font-size: 92px; color: #fff; background: #e60039; padding: 4px 30px 10px; letter-spacing: -0.02em; box-shadow: 0 16px 40px rgba(0,0,0,.4); font-family: -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; }
+
+  /* ---------- App Konvert ---------- */
+  .icon { width: 300px; height: 300px; }
+  #app { left: 260px; top: 150px; width: 1400px; height: 800px; background: #0e0f13; border-radius: 22px; border: 1px solid #2a2e38; box-shadow: 0 40px 120px rgba(0,0,0,.6); overflow: hidden; color: #eceef3; }
+  .side { position: absolute; left: 0; top: 0; bottom: 0; width: 280px; background: #16181e; border-right: 1px solid #2a2e38; padding: 26px 18px; }
+  .lights { display: flex; gap: 9px; margin-bottom: 30px; }
+  .lights i { width: 14px; height: 14px; border-radius: 50%; display: inline-block; }
+  .brand { display: flex; align-items: center; gap: 14px; font-weight: 800; font-size: 26px; margin-bottom: 26px; }
+  .brand .icon { width: 44px; height: 44px; }
+  .nav { padding: 13px 14px; border-radius: 11px; color: #8b91a1; font-size: 21px; margin-bottom: 6px; }
+  .nav.on { background: #1d2028; color: #fff; font-weight: 700; }
+  .main { position: absolute; left: 280px; right: 0; top: 0; bottom: 0; padding: 60px 56px; }
+  .h1 { font-size: 38px; font-weight: 800; letter-spacing: -0.01em; }
+  .sub { color: #8b91a1; font-size: 20px; margin-top: 6px; }
+  .urlrow { display: flex; gap: 14px; margin-top: 30px; }
+  .field { flex: 1; height: 68px; background: #16181e; border: 2px solid #2a2e38; border-radius: 16px; display: flex; align-items: center; gap: 12px; padding: 0 18px; font-size: 22px; }
+  .badge { background: #111; color: #fff; font-size: 15px; font-weight: 800; padding: 5px 11px; border-radius: 8px; border: 1px solid #444; }
+  .gbtn { height: 68px; padding: 0 34px; border-radius: 16px; background: linear-gradient(135deg, #7c5cff, #ff4f8b); color: #fff; font-weight: 800; font-size: 23px; display: flex; align-items: center; }
+  .segs { display: inline-flex; gap: 3px; background: #16181e; border: 1px solid #2a2e38; border-radius: 12px; padding: 4px; margin-top: 26px; }
+  .segs span { padding: 9px 20px; border-radius: 9px; color: #8b91a1; font-weight: 700; font-size: 18px; }
+  .segs span.on { background: #7c5cff; color: #fff; }
+  .toggles { display: flex; gap: 34px; margin-top: 24px; font-size: 19px; }
+  .tg { display: flex; align-items: center; gap: 12px; padding: 8px 12px; border-radius: 12px; }
+  .sw { width: 44px; height: 26px; border-radius: 13px; background: #7c5cff; position: relative; }
+  .sw::after { content: ""; position: absolute; right: 4px; top: 4px; width: 18px; height: 18px; border-radius: 50%; background: #fff; }
+  .tg small { color: #8b91a1; }
+  .act { position: absolute; left: 56px; right: 56px; bottom: 50px; }
+  .act .lbl { font-size: 15px; letter-spacing: .08em; color: #8b91a1; font-weight: 700; margin-bottom: 12px; }
+  .job { display: flex; align-items: center; gap: 18px; background: #16181e; border: 1px solid #2a2e38; border-radius: 16px; padding: 16px; margin-top: 10px; }
+  .thumb { width: 96px; height: 60px; border-radius: 10px; background: linear-gradient(135deg, #25f4ee, #fe2c55); flex: none; display: flex; align-items: center; justify-content: center; font-weight: 800; color: #fff; font-size: 16px; }
+  .jt { font-size: 21px; font-weight: 700; }
+  .js { font-size: 16px; color: #8b91a1; margin-top: 3px; }
+  .jbar { height: 7px; border-radius: 4px; background: #2a2e38; margin-top: 10px; overflow: hidden; }
+  .jbar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #7c5cff, #ff4f8b); }
+  .done .jbar i { background: #33d17a; }
+  .done .js { color: #33d17a; font-weight: 700; }
+  .drop { margin-top: 30px; height: 170px; border: 2.5px dashed #2a2e38; border-radius: 20px; background: #16181e; display: flex; align-items: center; justify-content: center; color: #8b91a1; font-size: 22px; gap: 14px; }
+  .drop b { color: #fff; }
+  .chips { display: inline-flex; gap: 3px; background: #16181e; border: 1px solid #2a2e38; border-radius: 12px; padding: 4px; margin-top: 24px; margin-right: 16px; }
+  .chips span { padding: 9px 18px; border-radius: 9px; color: #8b91a1; font-weight: 700; font-size: 18px; }
+  .chips span.on { background: #7c5cff; color: #fff; }
+  .file { width: 170px; padding: 18px 0 14px; background: #fff; border-radius: 14px; color: #222; text-align: center; font-weight: 700; font-size: 17px; box-shadow: 0 20px 50px rgba(0,0,0,.5); }
+  .file .fi { width: 74px; height: 88px; margin: 0 auto 10px; border-radius: 8px; background: linear-gradient(135deg, #7c5cff, #ff4f8b); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 18px; font-weight: 900; }
+
+  .ring { position: absolute; border: 3px solid #ff4f8b; border-radius: 14px; box-shadow: 0 0 30px rgba(255,79,139,.7); }
+  #cursor { width: 46px; height: 46px; filter: drop-shadow(0 4px 6px rgba(0,0,0,.5)); }
+  #clickfx { width: 70px; height: 70px; border-radius: 50%; border: 4px solid #fff; }
+
+  .side-cap { font-size: 64px; color: #fff; font-weight: 800; letter-spacing: -0.02em; text-align: center; white-space: nowrap; }
+  .side-cap span { background: linear-gradient(90deg, #a48bff, #ff7aa8); -webkit-background-clip: text; color: transparent; }
+
+  .feat { position: absolute; width: 520px; height: 120px; border-radius: 26px; background: rgba(29,32,40,.85); border: 1px solid #343846; color: #fff; font-size: 40px; font-weight: 800; display: flex; align-items: center; gap: 22px; padding: 0 34px; box-shadow: 0 20px 50px rgba(0,0,0,.35); }
+  .feat .ck { width: 56px; height: 56px; border-radius: 50%; background: linear-gradient(135deg, #7c5cff, #ff4f8b); display: flex; align-items: center; justify-content: center; flex: none; }
+  .pill { font-size: 34px; font-weight: 700; color: #fff; background: #1d2028; border: 1px solid #343846; border-radius: 40px; padding: 16px 34px; display: inline-flex; align-items: center; gap: 14px; }
+</style>
+</head>
+<body>
+<div id="stage">
+
+  <!-- Fond Konvert -->
+  <div id="kbg" class="abs" style="inset:0;background:#0b0c10">
+    <div id="glowA" class="abs"></div>
+    <div id="glowB" class="abs"></div>
+  </div>
+
+  <!-- ===== Scène 1-2 : convertisseur classique ===== -->
+  <div id="oldScene" class="abs" style="inset:0">
+    <div id="oldBg" class="abs"></div>
+    <div id="browser" class="abs">
+      <div class="chrome">
+        <i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i>
+        <div class="urlbar">⚠️&nbsp; https://www.convert-•••••-free-online.com/?ref=popup&amp;ad=1</div>
+      </div>
+      <div class="site">
+        <div class="adtop"><span id="adtopTxt">PUB · OFFRE LIMITÉE · CLIQUEZ ICI</span></div>
+        <div class="sidead" style="left:20px">PUB<br>⬇️<br>CASINO<br>EN LIGNE</div>
+        <div class="sidead" style="right:20px;background:linear-gradient(#f0f,#90f)">PUB<br>⬇️<br>RENCONTRES</div>
+        <div class="sitebody">
+          <div class="sitetitle">Convertisseur <b>GRATUIT*</b> en ligne</div>
+          <div class="sitesub">*Version gratuite limitée. Voir conditions.</div>
+          <div class="oldinput"><span id="oldTyped"></span><span id="oldCaret" style="color:#333">|</span></div>
+          <div class="oldbtn" id="oldBtn">CONVERTIR ▶</div>
+          <div class="oldprog" id="oldProg">
+            <div class="track"><div class="fill" id="oldFill"></div></div>
+            <div class="label" id="oldLabel">Conversion en cours… 0 %</div>
+          </div>
+        </div>
+      </div>
+      <div id="popups"></div>
+    </div>
+    <div id="redVignette" class="abs"></div>
+    <div id="stamps"></div>
+  </div>
+
+  <div id="cap1" class="abs caption" style="font-size:78px">Tu veux juste télécharger une vidéo…</div>
+
+  <!-- ===== Scène 3 : rupture ===== -->
+  <div id="stop" class="abs caption" style="font-size:220px">Stop.</div>
+  <div id="simpler" class="abs caption" style="font-size:84px">Il existe plus simple.</div>
+
+  <!-- ===== Scène 4 : Konvert ===== -->
+  <div id="logoWrap" class="abs" style="left:0;top:0;width:1920px;height:1080px">
+    <svg id="bigIcon" class="abs icon" viewBox="0 0 512 512" style="left:810px;top:300px">
+      <defs>
+        <linearGradient id="g1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7c5cff"/><stop offset="1" stop-color="#ff4f8b"/></linearGradient>
+        <radialGradient id="s1" cx="0.3" cy="0.2" r="0.8"><stop offset="0" stop-color="#fff" stop-opacity=".28"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+      </defs>
+      <rect x="16" y="16" width="480" height="480" rx="112" fill="url(#g1)"/>
+      <rect x="16" y="16" width="480" height="480" rx="112" fill="url(#s1)"/>
+      <g id="arrows" style="transform-origin:256px 256px">
+        <path d="M126.1 181 A150 150 0 0 1 385.9 181M385.9 331 A150 150 0 0 1 126.1 331" fill="none" stroke="#fff" stroke-width="32"/>
+        <path d="M411.9 226 417.1 163 354.7 199zM100.1 286 94.9 349 157.3 313z" fill="#fff"/>
+      </g>
+      <path d="M226 192v128l104-64z" fill="#fff" stroke="#fff" stroke-width="18" stroke-linejoin="round"/>
+    </svg>
+    <div id="bigWord" class="abs caption" style="font-size:150px;left:0;width:1920px;top:640px">Konvert</div>
+  </div>
+
+  <div id="app" class="abs">
+    <div class="side">
+      <div class="lights"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i></div>
+      <div class="brand">
+        <svg class="icon" viewBox="0 0 512 512"><rect x="16" y="16" width="480" height="480" rx="112" fill="url(#g1)"/><path d="M126.1 181 A150 150 0 0 1 385.9 181M385.9 331 A150 150 0 0 1 126.1 331" fill="none" stroke="#fff" stroke-width="36"/><path d="M411.9 226 417.1 163 354.7 199zM100.1 286 94.9 349 157.3 313zM226 192v128l104-64z" fill="#fff"/></svg>
+        Konvert
+      </div>
+      <div class="nav" id="navDl">⬇&nbsp;&nbsp;Télécharger</div>
+      <div class="nav" id="navCv">⇄&nbsp;&nbsp;Convertir</div>
+      <div class="nav">⚙&nbsp;&nbsp;Réglages</div>
+    </div>
+
+    <div class="main" id="paneDl">
+      <div class="h1">Télécharger depuis un lien</div>
+      <div class="sub">YouTube, TikTok, X, Instagram… et plus de 1 000 sites.</div>
+      <div class="urlrow">
+        <div class="field"><span class="badge" id="ttBadge">TikTok</span><span id="newTyped"></span><span id="newCaret">|</span></div>
+        <div class="gbtn" id="gbtn">Télécharger</div>
+      </div>
+      <div class="segs"><span class="on">MP4</span><span>MP3</span><span>M4A</span><span>WAV</span><span>FLAC</span></div>
+      <div class="toggles">
+        <div class="tg" id="nowm"><span class="sw"></span><span><b>Sans filigrane</b> <small>TikTok</small></span></div>
+        <div class="tg"><span class="sw"></span><span><b>Compatibilité max</b> <small>H.264</small></span></div>
+      </div>
+      <div class="act">
+        <div class="lbl">ACTIVITÉ</div>
+        <div class="job" id="job1">
+          <div class="thumb">MP4</div>
+          <div style="flex:1">
+            <div class="jt">Ma vidéo TikTok préférée</div>
+            <div class="js" id="job1s">0 %</div>
+            <div class="jbar"><i id="job1bar"></i></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="main" id="paneCv">
+      <div class="h1">Convertir un fichier</div>
+      <div class="sub">Tout reste sur ton ordinateur.</div>
+      <div class="drop" id="drop"><span style="font-size:34px;color:#a48bff">⬆</span><span><b>Dépose tes vidéos ici</b> ou clique pour choisir</span></div>
+      <div>
+        <div class="chips"><span id="chipGif">GIF</span><span>WEBP</span></div>
+        <div class="chips"><span>MP4</span><span>MOV</span><span>WEBM</span><span>MKV</span></div>
+        <div class="chips"><span>MP3</span><span>WAV</span><span>FLAC</span></div>
+      </div>
+      <div class="act">
+        <div class="lbl">ACTIVITÉ</div>
+        <div class="job" id="job2">
+          <div class="thumb" style="background:linear-gradient(135deg,#7c5cff,#ff4f8b)">GIF</div>
+          <div style="flex:1">
+            <div class="jt">vacances.mov → GIF</div>
+            <div class="js" id="job2s">0 %</div>
+            <div class="jbar"><i id="job2bar"></i></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="ring" class="ring"></div>
+  <div id="file" class="abs file"><div class="fi">MOV</div>vacances.mov</div>
+  <div id="clickfx" class="abs"></div>
+  <svg id="cursor" class="abs" viewBox="0 0 24 24"><path d="M4 2.5v17l4.6-4.4 3 6.9 3.1-1.3-3-6.8h6.3z" fill="#fff" stroke="#000" stroke-width="1.3" stroke-linejoin="round"/></svg>
+
+  <div id="cap2" class="abs side-cap">Colle. Clique. <span>C’est fini.</span></div>
+  <div id="cap3" class="abs side-cap">Vidéo → <span>GIF, MP3, MP4…</span> en un geste.</div>
+
+  <!-- ===== Scène 5 : arguments + fin ===== -->
+  <div id="featTitle" class="abs caption" style="font-size:76px">Konvert, c’est :</div>
+  <div id="feats"></div>
+
+  <div id="endWrap" class="abs" style="left:0;top:0;width:1920px;height:1080px">
+    <svg id="endIcon" class="abs" viewBox="0 0 512 512" style="left:840px;top:190px;width:240px;height:240px">
+      <rect x="16" y="16" width="480" height="480" rx="112" fill="url(#g1)"/>
+      <rect x="16" y="16" width="480" height="480" rx="112" fill="url(#s1)"/>
+      <path d="M126.1 181 A150 150 0 0 1 385.9 181M385.9 331 A150 150 0 0 1 126.1 331" fill="none" stroke="#fff" stroke-width="32"/>
+      <path d="M411.9 226 417.1 163 354.7 199zM100.1 286 94.9 349 157.3 313z" fill="#fff"/>
+      <path d="M226 192v128l104-64z" fill="#fff" stroke="#fff" stroke-width="18" stroke-linejoin="round"/>
+    </svg>
+    <div id="endWord" class="abs caption" style="font-size:136px;left:0;width:1920px;top:460px">Konvert</div>
+    <div id="endTag" class="abs caption" style="font-size:52px;left:0;width:1920px;top:640px;font-weight:600;color:#c9cdd8">Gratuit. Sans pub. Pour toujours.</div>
+    <div id="endPill" class="abs" style="left:0;width:1920px;top:760px;text-align:center">
+      <span class="pill">
+        <svg viewBox="0 0 24 24" width="38" height="38"><path fill="#fff" d="M12 .5a11.5 11.5 0 0 0-3.6 22.4c.6.1.8-.3.8-.6v-2c-3.2.7-3.9-1.5-3.9-1.5-.5-1.3-1.3-1.7-1.3-1.7-1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.7-1.6-2.6-.3-5.3-1.3-5.3-5.7 0-1.3.5-2.3 1.2-3.1-.1-.3-.5-1.5.1-3.1 0 0 1-.3 3.2 1.2a11 11 0 0 1 5.8 0c2.2-1.5 3.2-1.2 3.2-1.2.6 1.6.2 2.8.1 3.1.8.8 1.2 1.9 1.2 3.1 0 4.4-2.7 5.4-5.3 5.7.4.4.8 1.1.8 2.2v3.2c0 .3.2.7.8.6A11.5 11.5 0 0 0 12 .5z"/></svg>
+        github.com/Tib688/konvert
+      </span>
+    </div>
+    <div id="endOs" class="abs caption" style="font-size:30px;left:0;width:1920px;top:880px;font-weight:600;color:#8b91a1">macOS · Windows</div>
+  </div>
+
+  <div id="flash" class="abs" style="inset:0;background:#fff"></div>
+  <div id="fadeBlack" class="abs" style="inset:0;background:#000"></div>
+</div>
+
+<script>
+const DURATION = 30;
+const $ = (id) => document.getElementById(id);
+
+/* ---------- Outils d'animation ---------- */
+const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+const seg = (t, a, b) => clamp((t - a) / (b - a));
+const lerp = (a, b, p) => a + (b - a) * p;
+const ease = {
+  out: (p) => 1 - Math.pow(1 - p, 3),
+  inOut: (p) => (p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2),
+  in: (p) => p * p * p,
+  back: (p) => { const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(p - 1, 3) + c1 * Math.pow(p - 1, 2); },
+};
+// Opacité : apparition [a, a+d], disparition [b, b+d2]
+function fade(t, a, d, b = Infinity, d2 = 0.3) {
+  return Math.min(ease.out(seg(t, a, a + d)), 1 - ease.out(seg(t, b, b + d2)));
+}
+// Interpolation par clés : [[t, v], …]
+function kf(t, keys, e = ease.inOut) {
+  if (t <= keys[0][0]) return keys[0][1];
+  for (let i = 1; i < keys.length; i++) {
+    if (t <= keys[i][0]) return lerp(keys[i - 1][1], keys[i][1], e(seg(t, keys[i - 1][0], keys[i][0])));
+  }
+  return keys[keys.length - 1][1];
+}
+function set(el, opacity, transform = '', extra) {
+  el.style.opacity = opacity;
+  el.style.visibility = opacity <= 0.001 ? 'hidden' : 'visible';
+  el.style.transform = transform;
+  if (extra) Object.assign(el.style, extra);
+}
+// Pseudo-aléatoire déterministe (même rendu à chaque image)
+function rnd(n) { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); }
+
+/* ---------- Pop-ups du convertisseur classique ---------- */
+const POPUPS = [
+  { t: 3.9, x: 520, y: 640, w: 900, html: '<div class="pb" style="font-size:20px">🍪 Nous et nos <b style="display:inline;font-size:22px">847 partenaires</b> utilisons des cookies pour personnaliser les publicités.<br><span class="pbtn" style="background:#1a73e8">Tout accepter</span> <span class="pbtn" style="background:#999">Paramétrer (43 étapes)</span></div>' },
+  { t: 4.6, x: 70, y: 200, w: 520, rot: -4, html: '<div class="pb" style="background:#ffeb3b"><b>🎉 FÉLICITATIONS !</b>Vous avez gagné un smartphone ! Cliquez vite !<br><span class="pbtn" style="background:#e53935">RÉCUPÉRER</span></div>' },
+  { t: 5.3, x: 860, y: 150, w: 560, rot: 3, html: '<div class="pb"><b>🚫 Bloqueur de pub détecté</b>Désactivez-le pour continuer à utiliser le service.</div>' },
+  { t: 6.0, x: 420, y: 300, w: 640, rot: -2, html: '<div class="pb" style="background:linear-gradient(135deg,#ffd700,#ff9500)"><b>👑 Passez PREMIUM</b>Vitesse ×10, sans pub, sans filigrane.<br><span style="font-size:40px;font-weight:900">9,99 €/mois</span><br><span class="pbtn" style="background:#222">S’ABONNER</span></div>' },
+  { t: 6.7, x: 980, y: 420, w: 470, rot: 2, countdown: true, html: '<div class="pb"><b>⏳ Veuillez patienter…</b>Votre fichier sera prêt dans <span class="cd" style="font-weight:900;color:#e53935">30</span> secondes.</div>' },
+  { t: 7.3, x: 120, y: 470, w: 520, rot: 3, html: '<div class="pb"><b>⛔ Limite atteinte</b>1 vidéo gratuite par jour. Revenez demain ou passez Premium.</div>' },
+  { t: 7.9, x: 640, y: 80, w: 480, rot: -3, html: '<div class="pb"><b>🤖 Êtes-vous un robot ?</b><span style="display:inline-block;width:30px;height:30px;border:3px solid #999;border-radius:4px;vertical-align:middle"></span>&nbsp; Je ne suis pas un robot</div>' },
+  { t: 8.5, x: 360, y: 560, w: 560, rot: -1, html: '<div class="pb" style="background:#fff3e0"><b>⚠️ Filigrane ajouté</b>Version gratuite : un logo sera incrusté sur votre vidéo.</div>' },
+  { t: 9.0, x: 1000, y: 220, w: 460, rot: 4, html: '<div class="pb"><b>🧩 Installez notre extension</b>pour un téléchargement « sécurisé ».<br><span class="pbtn" style="background:#43a047">INSTALLER</span></div>' },
+  { t: 9.4, x: 40, y: 60, w: 470, rot: -5, html: '<div class="pb"><b>👤 Créez un compte</b>E-mail, téléphone, date de naissance…</div>' },
+  { t: 9.8, x: 560, y: 380, w: 420, rot: 6, html: '<div class="pb" style="background:#43a047;color:#fff;text-align:center;font-size:38px;font-weight:900">⬇ DOWNLOAD ⬇</div>' },
+  { t: 10.1, x: 900, y: 600, w: 420, rot: -6, html: '<div class="pb" style="background:#1e88e5;color:#fff;text-align:center;font-size:38px;font-weight:900">⬇ DOWNLOAD ⬇</div>' },
+  { t: 10.35, x: 200, y: 330, w: 400, rot: 5, html: '<div class="pb" style="background:#e91e63;color:#fff;text-align:center;font-size:34px;font-weight:900">PUB 🔥 -90 %</div>' },
+  { t: 10.6, x: 1080, y: 80, w: 380, rot: -4, html: '<div class="pb" style="background:#7e57c2;color:#fff;text-align:center;font-size:32px;font-weight:900">PUB 🎰 CASINO</div>' },
+];
+const popEls = POPUPS.map((p, i) => {
+  const el = document.createElement('div');
+  el.className = 'popup';
+  el.style.left = p.x + 'px';
+  el.style.top = p.y + 'px';
+  el.style.width = p.w + 'px';
+  el.innerHTML = '<div class="ph">✕</div>' + p.html + (i ? '<span class="tag">PUB</span>' : '');
+  $('popups').appendChild(el);
+  return el;
+});
+
+const STAMPS = [
+  { t: 9.6, text: 'Pubs.', x: 80, y: 770, rot: -5 },
+  { t: 10.2, text: 'Abonnements.', x: 400, y: 880, rot: 3 },
+  { t: 10.8, text: 'Attente.', x: 1060, y: 760, rot: -3 },
+  { t: 11.4, text: 'Filigranes.', x: 1380, y: 890, rot: 4 },
+];
+const stampEls = STAMPS.map((s) => {
+  const el = document.createElement('div');
+  el.className = 'stamp';
+  el.textContent = s.text;
+  el.style.left = s.x + 'px';
+  el.style.top = s.y + 'px';
+  $('stamps').appendChild(el);
+  return el;
+});
+
+const FEATS = ['100 % gratuit', 'Zéro pub', 'Sans abonnement', 'Sans filigrane', 'Sans limite', 'Mac & Windows'];
+const CHECK = '<span class="ck"><svg viewBox="0 0 24 24" width="32" height="32"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>';
+const featEls = FEATS.map((f, i) => {
+  const el = document.createElement('div');
+  el.className = 'feat';
+  el.innerHTML = CHECK + f;
+  const col = i % 3, row = Math.floor(i / 3);
+  el.style.left = (150 + col * 560) + 'px';
+  el.style.top = (430 + row * 160) + 'px';
+  $('feats').appendChild(el);
+  return el;
+});
+
+const OLD_URL = 'https://www.tiktok.com/@ami/video/7451…';
+const NEW_URL = 'https://www.tiktok.com/@ami/video/7451…';
+
+/* ---------- Rendu d'une image au temps t ---------- */
+function render(t) {
+  /* Fond Konvert (glows qui dérivent) */
+  set($('glowA'), 1, `translate(${-300 + Math.sin(t * 0.4) * 120}px, ${-500 + Math.cos(t * 0.3) * 80}px)`);
+  set($('glowB'), 1, `translate(${900 + Math.cos(t * 0.35) * 140}px, ${200 + Math.sin(t * 0.45) * 90}px)`);
+
+  /* ===== Scène 1 : accroche ===== */
+  const c1 = fade(t, 0.3, 0.6, 2.4, 0.5);
+  const c1y = kf(t, [[0.3, 40], [0.9, 0], [2.0, 0], [2.6, -320]]);
+  set($('cap1'), c1, `translate(-50%, -50%) translateY(${c1y}px)`, { left: '50%', top: '50%' });
+
+  /* ===== Scène 2 : le convertisseur classique ===== */
+  const oldIn = ease.out(seg(t, 1.6, 2.4));
+  const collapse = ease.in(seg(t, 11.9, 12.5));
+  const shakeAmt = seg(t, 8.6, 11.9) * 16;
+  const sx = (rnd(Math.floor(t * 30)) - 0.5) * 2 * shakeAmt;
+  const sy = (rnd(Math.floor(t * 30) + 7) - 0.5) * 2 * shakeAmt;
+  set($('oldScene'), oldIn * (1 - collapse),
+    `translate(${sx}px, ${sy + (1 - oldIn) * 200}px) scale(${1 - collapse * 0.25}) rotate(${collapse * -4}deg)`,
+    { filter: collapse > 0 ? `blur(${collapse * 18}px)` : 'none' });
+
+  const typed = Math.floor(seg(t, 2.4, 3.3) * OLD_URL.length);
+  $('oldTyped').textContent = OLD_URL.slice(0, typed);
+  $('oldCaret').style.opacity = Math.floor(t * 2.5) % 2 ? 0 : 1;
+  const press = t > 3.45 && t < 3.65;
+  set($('oldBtn'), 1, `translateY(${press ? 5 : 0}px)`, { boxShadow: press ? '0 1px 0 #0d7a24' : '0 6px 0 #0d7a24' });
+  const pct = kf(t, [[3.7, 0], [5, 2], [8, 3], [11, 4], [12, 4]], (p) => p);
+  set($('oldProg'), seg(t, 3.6, 3.8), '');
+  $('oldFill').style.width = pct + '%';
+  $('oldLabel').textContent = `Conversion en cours… ${Math.floor(pct)} %  (temps restant : ${Math.floor(kf(t, [[3.7, 47], [12, 59]], (p) => p))} min)`;
+  $('adtopTxt').style.opacity = Math.floor(t * 4) % 2 ? 0.25 : 1;
+
+  POPUPS.forEach((p, i) => {
+    const pin = seg(t, p.t, p.t + 0.28);
+    const s = lerp(0.5, 1, ease.back(pin));
+    set(popEls[i], ease.out(pin), `scale(${s}) rotate(${p.rot || 0}deg)`);
+    if (p.countdown) popEls[i].querySelector('.cd').textContent = Math.max(0, 30 - Math.floor(Math.max(0, t - p.t)));
+  });
+  STAMPS.forEach((s, i) => {
+    const pin = seg(t, s.t, s.t + 0.22);
+    set(stampEls[i], ease.out(pin), `scale(${lerp(2.2, 1, ease.out(pin))}) rotate(${s.rot}deg)`);
+  });
+  set($('redVignette'), seg(t, 7.5, 11.9) * 0.9, '');
+
+  /* ===== Scène 3 : rupture ===== */
+  set($('flash'), (1 - seg(t, 12.45, 12.75)) * (t > 12.45 ? 0.85 : 0), '');
+  const stopIn = seg(t, 12.6, 12.85);
+  set($('stop'), Math.min(ease.out(stopIn), 1 - seg(t, 13.35, 13.6)),
+    `translate(-50%, -50%) scale(${lerp(1.6, 1, ease.out(stopIn))})`, { left: '50%', top: '50%' });
+  set($('simpler'), fade(t, 13.55, 0.45, 14.35, 0.35),
+    `translate(-50%, -50%) translateY(${lerp(30, 0, ease.out(seg(t, 13.55, 14.0)))}px)`, { left: '50%', top: '50%' });
+
+  // Fond Konvert visible à partir de la rupture
+  set($('kbg'), seg(t, 12.5, 13) * (1 - seg(t, 29.6, 30)), '');
+
+  /* ===== Scène 4 : logo ===== */
+  const li = seg(t, 14.5, 15.3);
+  const lo = ease.inOut(seg(t, 16.2, 16.8));
+  set($('bigIcon'), Math.min(ease.out(li), 1 - lo),
+    `scale(${lerp(0.4, 1, ease.back(li)) * lerp(1, 0.6, lo)}) translateY(${lo * -220}px)`,
+    { filter: `drop-shadow(0 0 ${60 * ease.out(li)}px rgba(160,100,255,.7))` });
+  $('arrows').style.transform = `rotate(${lerp(-180, 0, ease.out(seg(t, 14.5, 15.6)))}deg)`;
+  set($('bigWord'), Math.min(ease.out(seg(t, 15.0, 15.5)), 1 - lo),
+    `translateY(${lerp(40, 0, ease.out(seg(t, 15.0, 15.5))) - lo * 120}px)`);
+
+  /* App */
+  const appIn = ease.out(seg(t, 16.5, 17.1));
+  const appOut = ease.inOut(seg(t, 24.0, 24.5));
+  set($('app'), appIn * (1 - appOut), `translateY(${(1 - appIn) * 80}px) scale(${lerp(0.96, 1, appIn) * lerp(1, 0.94, appOut)})`);
+  const onCv = t >= 21.0;
+  $('navDl').className = 'nav' + (onCv ? '' : ' on');
+  $('navCv').className = 'nav' + (onCv ? ' on' : '');
+  $('paneDl').style.display = onCv ? 'none' : 'block';
+  $('paneCv').style.display = onCv ? 'block' : 'none';
+
+  const nt = Math.floor(seg(t, 17.2, 17.9) * NEW_URL.length);
+  $('newTyped').textContent = NEW_URL.slice(0, nt);
+  $('newCaret').style.opacity = nt >= NEW_URL.length || Math.floor(t * 2.5) % 2 ? 0 : 1;
+  const bIn = seg(t, 17.5, 17.75);
+  set($('ttBadge'), ease.out(bIn), `scale(${lerp(0.5, 1, ease.back(bIn))})`);
+  const gPress = t > 18.75 && t < 18.95;
+  set($('gbtn'), 1, `scale(${gPress ? 0.95 : 1})`);
+
+  const p1 = seg(t, 19.05, 20.3) * 100;
+  set($('job1'), ease.out(seg(t, 18.9, 19.2)), `translateY(${lerp(16, 0, ease.out(seg(t, 18.9, 19.2)))}px)`);
+  $('job1bar').style.width = p1 + '%';
+  const done1 = t >= 20.3;
+  $('job1').className = 'job' + (done1 ? ' done' : '');
+  $('job1s').textContent = done1 ? '✓ Terminé · sans filigrane · 1080p' : `${p1.toFixed(0)} % · 24,6 Mo/s`;
+
+  // Ring autour de "Sans filigrane"
+  const ringOn = fade(t, 18.0, 0.25, 18.55, 0.25) + fade(t, 20.35, 0.25, 20.9, 0.25);
+  const r = $('nowm').getBoundingClientRect();
+  set($('ring'), ringOn * appIn * (1 - appOut), '', { left: (r.left - 6) + 'px', top: (r.top - 6) + 'px', width: (r.width + 12) + 'px', height: (r.height + 12) + 'px' });
+
+  // Conversion GIF
+  const fx = kf(t, [[21.1, 1980], [21.9, 900]], ease.out);
+  const fy = kf(t, [[21.1, 330], [21.9, 330]]);
+  const fOut = seg(t, 22.0, 22.25);
+  set($('file'), seg(t, 21.1, 21.3) * (1 - fOut) * (1 - appOut), `translate(${fx}px, ${fy}px) rotate(${kf(t, [[21.1, 12], [21.9, -4]])}deg) scale(${1 - fOut * 0.4})`, { left: '0', top: '0' });
+  const dropHot = t > 21.6 && t < 22.3;
+  $('drop').style.borderColor = dropHot ? '#7c5cff' : '#2a2e38';
+  $('drop').style.background = dropHot ? '#1f1a33' : '#16181e';
+  $('chipGif').className = t > 22.35 ? 'on' : '';
+  set($('job2'), ease.out(seg(t, 22.6, 22.9)), `translateY(${lerp(16, 0, ease.out(seg(t, 22.6, 22.9)))}px)`);
+  const p2 = seg(t, 22.7, 23.5) * 100;
+  $('job2bar').style.width = p2 + '%';
+  const done2 = t >= 23.5;
+  $('job2').className = 'job' + (done2 ? ' done' : '');
+  $('job2s').textContent = done2 ? '✓ Terminé · vacances.gif' : `${p2.toFixed(0)} %`;
+
+  // Curseur
+  const cx = kf(t, [[17.0, 1500], [17.9, 1400], [18.1, 700], [18.4, 700], [18.75, 1530], [19.6, 1530], [20.6, 1200], [22.3, 1200], [22.7, 655], [23.6, 900]]);
+  const cy = kf(t, [[17.0, 900], [17.9, 880], [18.1, 465], [18.4, 465], [18.75, 330], [19.6, 330], [20.6, 700], [22.3, 700], [22.7, 545], [23.6, 820]]);
+  set($('cursor'), fade(t, 17.0, 0.3, 23.8, 0.3), `translate(${cx}px, ${cy}px)`, { left: '0', top: '0' });
+  const clickT = [18.8, 22.4].find((c) => t >= c && t < c + 0.45);
+  if (clickT !== undefined) {
+    const cp = seg(t, clickT, clickT + 0.45);
+    set($('clickfx'), 1 - cp, `translate(${cx - 35 + 6}px, ${cy - 35 + 6}px) scale(${lerp(0.3, 1.4, ease.out(cp))})`, { left: '0', top: '0' });
+  } else set($('clickfx'), 0);
+
+  set($('cap2'), fade(t, 19.2, 0.4, 20.9, 0.3), `translate(-50%, 0) translateY(${lerp(20, 0, ease.out(seg(t, 19.2, 19.6)))}px)`, { left: '50%', top: '40px' });
+  set($('cap3'), fade(t, 22.6, 0.4, 23.9, 0.3), `translate(-50%, 0) translateY(${lerp(20, 0, ease.out(seg(t, 22.6, 23.0)))}px)`, { left: '50%', top: '40px' });
+
+  /* ===== Scène 5 : arguments ===== */
+  set($('featTitle'), fade(t, 24.5, 0.4, 26.9, 0.35), `translate(-50%, 0) translateY(${lerp(30, 0, ease.out(seg(t, 24.5, 24.9)))}px)`, { left: '50%', top: '240px' });
+  featEls.forEach((el, i) => {
+    const a = 24.75 + i * 0.22;
+    const pin = seg(t, a, a + 0.35);
+    set(el, Math.min(ease.out(pin), 1 - seg(t, 26.9, 27.25)), `translateY(${lerp(40, 0, ease.out(pin))}px) scale(${lerp(0.85, 1, ease.back(pin))})`);
+  });
+
+  /* Fin */
+  const ei = seg(t, 27.3, 27.9);
+  set($('endIcon'), ease.out(ei), `scale(${lerp(0.5, 1, ease.back(ei))})`, { filter: 'drop-shadow(0 0 50px rgba(160,100,255,.6))' });
+  set($('endWord'), ease.out(seg(t, 27.6, 28.1)), `translateY(${lerp(30, 0, ease.out(seg(t, 27.6, 28.1)))}px)`);
+  set($('endTag'), ease.out(seg(t, 27.9, 28.4)), `translateY(${lerp(30, 0, ease.out(seg(t, 27.9, 28.4)))}px)`);
+  set($('endPill'), ease.out(seg(t, 28.2, 28.7)), `translateY(${lerp(30, 0, ease.out(seg(t, 28.2, 28.7)))}px)`);
+  set($('endOs'), ease.out(seg(t, 28.5, 29.0)), '');
+  set($('endWrap'), 1 - seg(t, 29.6, 30), '');
+
+  set($('fadeBlack'), Math.max(1 - seg(t, 0, 0.3), seg(t, 29.6, 30)), '');
+}
+
+window.render = render;
+window.DURATION = DURATION;
+
+// Aperçu en direct si on ouvre le fichier dans un navigateur
+if (!location.search.includes('render')) {
+  const start = performance.now();
+  (function loop() {
+    render(((performance.now() - start) / 1000) % DURATION);
+    requestAnimationFrame(loop);
+  })();
+} else {
+  render(0);
+}
+</script>
+</body>
+</html>

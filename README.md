@@ -4,6 +4,8 @@
 
 <p align="center">
   <a href="https://github.com/Tib688/konvert/releases/latest"><b>⬇️ Télécharger pour Mac ou Windows</b></a>
+  &nbsp;·&nbsp;
+  <a href="promo/konvert-promo.mp4"><b>▶️ Voir la vidéo de présentation (30 s)</b></a>
 </p>
 
 Convertisseur vidéo **sans pub, sans compte, 100 % local** pour Mac et Windows.
@@ -75,6 +77,15 @@ Pour construire en local : `npm run dist:mac` ou `npm run dist:win` (fichiers da
 - **Instagram / vidéo privée / limite d’âge** : dans Réglages, choisis ton navigateur dans « Utiliser les cookies du navigateur » (il faut y être connecté au site).
 - **Un site ne marche plus** : Réglages → « Mettre à jour » le moteur. Il se met aussi à jour tout seul une fois par jour.
 - Coller un lien n’importe où dans la fenêtre l’ajoute directement ; glisser un fichier n’importe où ouvre la conversion.
+
+## Vidéo de présentation
+
+La vidéo [promo/konvert-promo.mp4](promo/konvert-promo.mp4) est entièrement générée par le code (animation + sons), sans aucun fichier externe :
+
+```bash
+npx electron promo/render.js   # images → promo/konvert-promo-muet.mp4
+node promo/sfx.js              # effets sonores + musique → promo/konvert-promo.mp4
+```
 
 ## Légal
 
