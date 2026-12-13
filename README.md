@@ -1,4 +1,10 @@
-# Konvert
+<p align="center">
+  <img src="assets/banner.svg" alt="Konvert : télécharge et convertis tes vidéos, sans pub" width="100%">
+</p>
+
+<p align="center">
+  <a href="https://github.com/Tib688/konvert/releases/latest"><b>⬇️ Télécharger pour Mac ou Windows</b></a>
+</p>
 
 Convertisseur vidéo **sans pub, sans compte, 100 % local** pour Mac et Windows.
 
@@ -62,7 +68,7 @@ git push --follow-tags
 
 La release apparaît dans l’onglet **Releases** une dizaine de minutes plus tard.
 
-Pour construire en local : `npm run icon` puis `npm run dist:mac` ou `npm run dist:win` (fichiers dans `dist/`).
+Pour construire en local : `npm run dist:mac` ou `npm run dist:win` (fichiers dans `dist/`).
 
 ## Astuces
 

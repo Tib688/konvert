@@ -45,7 +45,7 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 .sidebar { background: var(--panel); border-right: 1px solid var(--line); display: flex; flex-direction: column; padding: 0 12px 14px; }
 .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 17px; padding: 6px 8px 18px; }
 .logo { width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; color: #fff; background: linear-gradient(135deg, var(--accent), var(--accent-2)); }
-.logo svg { stroke: none; width: 16px; height: 16px; }
+.logo svg { stroke: none; width: 22px; height: 22px; }
 nav { display: flex; flex-direction: column; gap: 4px; }
 .nav-item { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border: 0; border-radius: 9px; background: none; color: var(--muted); cursor: pointer; text-align: left; transition: background .12s, color .12s; }
 .nav-item:hover { background: var(--panel-2); color: var(--text); }

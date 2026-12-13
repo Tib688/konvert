@@ -64,9 +64,6 @@ jobs:
           # ffmpeg-static télécharge le binaire de l'architecture ciblée
           npm_config_arch: ${{ matrix.arch }}
 
-      - name: Générer l'icône
-        run: npm run icon
-
       - name: Construire
         run: npx electron-builder ${{ matrix.target }} --publish never
         env:
