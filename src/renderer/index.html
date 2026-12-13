@@ -1,0 +1,274 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' https: data:; style-src 'self'; script-src 'self'" />
+  <title>Konvert</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar">
+      <div class="drag-strip"></div>
+      <div class="brand">
+        <div class="logo">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10-6.5z" fill="currentColor"/></svg>
+        </div>
+        <span>Konvert</span>
+      </div>
+      <nav>
+        <button class="nav-item active" data-tab="download">
+          <svg viewBox="0 0 24 24"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19h14" /></svg>
+          Télécharger
+        </button>
+        <button class="nav-item" data-tab="convert">
+          <svg viewBox="0 0 24 24"><path d="M4 8h13l-3.5-3.5M20 16H7l3.5 3.5" /></svg>
+          Convertir
+        </button>
+        <button class="nav-item" data-tab="settings">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3m0 13v3M2.5 12h3m13 0h3M5.3 5.3l2.1 2.1m9.2 9.2 2.1 2.1m0-13.4-2.1 2.1m-9.2 9.2-2.1 2.1"/></svg>
+          Réglages
+        </button>
+      </nav>
+      <div class="sidebar-foot">
+        <span class="dot"></span><span id="engine-status">Moteur prêt</span>
+      </div>
+    </aside>
+
+    <main>
+      <div class="drag-strip"></div>
+      <div id="setup-banner" class="banner hidden">
+        <span>Installation du moteur de téléchargement (premier lancement)…</span>
+        <div class="bar"><i id="setup-bar"></i></div>
+      </div>
+
+      <!-- Téléchargement -->
+      <section class="panel" id="tab-download">
+        <header>
+          <h1>Télécharger depuis un lien</h1>
+          <p>YouTube, TikTok, X / Twitter, Instagram, Facebook, Reddit, Vimeo, SoundCloud, Twitch… et plus de 1 000 sites.</p>
+        </header>
+
+        <div class="url-row">
+          <div class="url-field">
+            <span id="platform-badge" class="platform hidden"></span>
+            <input id="url" type="text" spellcheck="false" autocomplete="off" placeholder="Colle un lien (ou plusieurs, séparés par des espaces)" />
+            <button id="paste" class="ghost small" title="Coller">Coller</button>
+          </div>
+          <button id="download-btn" class="primary">Télécharger</button>
+        </div>
+
+        <div class="options">
+          <div class="option-group">
+            <label>Format</label>
+            <div class="segmented" id="dl-format">
+              <button data-v="mp4" class="on">MP4</button>
+              <button data-v="mp3">MP3</button>
+              <button data-v="m4a">M4A</button>
+              <button data-v="wav">WAV</button>
+              <button data-v="flac">FLAC</button>
+            </div>
+          </div>
+
+          <div class="option-group" id="video-quality-group">
+            <label for="dl-quality">Qualité vidéo</label>
+            <select id="dl-quality">
+              <option value="best">Meilleure disponible</option>
+              <option value="2160">4K (2160p)</option>
+              <option value="1440">1440p</option>
+              <option value="1080">1080p</option>
+              <option value="720">720p</option>
+              <option value="480">480p</option>
+              <option value="360">360p</option>
+            </select>
+          </div>
+
+          <div class="option-group hidden" id="audio-quality-group">
+            <label for="dl-audio-quality">Qualité audio</label>
+            <select id="dl-audio-quality">
+              <option value="320K">320 kbps</option>
+              <option value="256K">256 kbps</option>
+              <option value="192K">192 kbps</option>
+              <option value="128K">128 kbps</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="toggles">
+          <label class="toggle" id="nowm-toggle">
+            <input type="checkbox" id="dl-nowm" checked />
+            <span class="switch"></span>
+            <span><b>Sans filigrane</b> <small>TikTok, quand disponible</small></span>
+          </label>
+          <label class="toggle" id="compat-toggle">
+            <input type="checkbox" id="dl-compat" checked />
+            <span class="switch"></span>
+            <span><b>Compatibilité max</b> <small>H.264, lisible partout (iPhone, QuickTime, Windows)</small></span>
+          </label>
+          <label class="toggle">
+            <input type="checkbox" id="dl-meta" checked />
+            <span class="switch"></span>
+            <span><b>Titre + miniature</b> <small>intégrés au fichier</small></span>
+          </label>
+          <label class="toggle">
+            <input type="checkbox" id="dl-playlist" />
+            <span class="switch"></span>
+            <span><b>Playlist entière</b> <small>si le lien en est une</small></span>
+          </label>
+        </div>
+      </section>
+
+      <!-- Conversion -->
+      <section class="panel hidden" id="tab-convert">
+        <header>
+          <h1>Convertir un fichier</h1>
+          <p>Vidéo → GIF, WEBP animé, MP4, MOV, WEBM, MP3… Tout reste sur ton ordinateur.</p>
+        </header>
+
+        <div id="dropzone" class="dropzone" tabindex="0">
+          <svg viewBox="0 0 24 24"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
+          <div><b>Dépose tes vidéos ou audios ici</b><br /><span>ou clique pour choisir des fichiers</span></div>
+        </div>
+        <div id="file-list" class="file-list"></div>
+
+        <div class="formats" id="cv-format">
+          <div class="format-col">
+            <label>Animé</label>
+            <div class="chips">
+              <button data-v="gif" class="on">GIF</button>
+              <button data-v="webp">WEBP</button>
+            </div>
+          </div>
+          <div class="format-col">
+            <label>Vidéo</label>
+            <div class="chips">
+              <button data-v="mp4">MP4</button>
+              <button data-v="mov">MOV</button>
+              <button data-v="webm">WEBM</button>
+              <button data-v="mkv">MKV</button>
+              <button data-v="avi">AVI</button>
+            </div>
+          </div>
+          <div class="format-col">
+            <label>Audio</label>
+            <div class="chips">
+              <button data-v="mp3">MP3</button>
+              <button data-v="m4a">M4A</button>
+              <button data-v="wav">WAV</button>
+              <button data-v="flac">FLAC</button>
+              <button data-v="ogg">OGG</button>
+              <button data-v="opus">OPUS</button>
+            </div>
+          </div>
+          <div class="format-col">
+            <label>Image</label>
+            <div class="chips">
+              <button data-v="jpg">JPG</button>
+              <button data-v="png">PNG</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="options cv-options">
+          <div class="option-group">
+            <label for="cv-quality">Qualité</label>
+            <select id="cv-quality">
+              <option value="high">Haute</option>
+              <option value="medium" selected>Équilibrée</option>
+              <option value="low">Légère (fichier compressé)</option>
+            </select>
+          </div>
+          <div class="option-group" data-for="visual">
+            <label for="cv-width">Largeur (px)</label>
+            <input id="cv-width" type="number" min="16" step="2" placeholder="Originale" />
+          </div>
+          <div class="option-group" data-for="animated">
+            <label for="cv-fps">Images / s</label>
+            <input id="cv-fps" type="number" min="1" max="60" value="15" />
+          </div>
+          <div class="option-group">
+            <label for="cv-start" id="cv-start-label">Début</label>
+            <input id="cv-start" type="text" placeholder="0:00" />
+          </div>
+          <div class="option-group" data-for="timed">
+            <label for="cv-end">Fin</label>
+            <input id="cv-end" type="text" placeholder="fin" />
+          </div>
+        </div>
+        <div class="toggles" data-for="video">
+          <label class="toggle">
+            <input type="checkbox" id="cv-mute" />
+            <span class="switch"></span>
+            <span><b>Retirer le son</b></span>
+          </label>
+        </div>
+
+        <div class="actions">
+          <button id="convert-btn" class="primary" disabled>Convertir</button>
+        </div>
+      </section>
+
+      <!-- Réglages -->
+      <section class="panel hidden" id="tab-settings">
+        <header>
+          <h1>Réglages</h1>
+        </header>
+        <div class="setting">
+          <div>
+            <b>Dossier des téléchargements</b>
+            <small id="out-dir"></small>
+          </div>
+          <div class="row">
+            <button class="ghost" id="open-out">Ouvrir</button>
+            <button class="ghost" id="change-out">Changer…</button>
+          </div>
+        </div>
+        <div class="setting">
+          <div>
+            <b>Conversions à côté du fichier d’origine</b>
+            <small>Sinon, elles vont dans le dossier des téléchargements.</small>
+          </div>
+          <label class="toggle"><input type="checkbox" id="set-next" /><span class="switch"></span></label>
+        </div>
+        <div class="setting">
+          <div>
+            <b>Utiliser les cookies du navigateur</b>
+            <small>Pour les vidéos qui demandent d’être connecté (Instagram, contenus privés, limite d’âge). Le navigateur doit être fermé sous Windows.</small>
+          </div>
+          <select id="set-cookies">
+            <option value="">Non</option>
+            <option value="chrome">Chrome</option>
+            <option value="firefox">Firefox</option>
+            <option value="safari">Safari</option>
+            <option value="edge">Edge</option>
+            <option value="brave">Brave</option>
+            <option value="opera">Opera</option>
+            <option value="vivaldi">Vivaldi</option>
+          </select>
+        </div>
+        <div class="setting">
+          <div>
+            <b>Moteur de téléchargement (yt-dlp)</b>
+            <small id="ytdlp-version">Vérification…</small>
+          </div>
+          <button class="ghost" id="update-ytdlp">Mettre à jour</button>
+        </div>
+        <p class="fine">Konvert ne contient ni pub ni traqueur. Télécharge uniquement des contenus que tu as le droit d’utiliser.</p>
+      </section>
+
+      <!-- File d'attente -->
+      <section class="queue">
+        <div class="queue-head">
+          <h2>Activité</h2>
+          <button class="ghost small" id="clear-done">Effacer les terminés</button>
+        </div>
+        <div id="jobs" class="jobs">
+          <div class="empty" id="empty">Rien pour l’instant. Tes téléchargements et conversions apparaîtront ici.</div>
+        </div>
+      </section>
+    </main>
+  </div>
+  <div id="drop-overlay" class="drop-overlay hidden"><div>Lâche pour convertir</div></div>
+  <script src="renderer.js"></script>
+</body>
+</html>

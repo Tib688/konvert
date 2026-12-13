@@ -1,0 +1,77 @@
+{
+  "name": "konvert",
+  "productName": "Konvert",
+  "version": "1.0.0",
+  "description": "Télécharge et convertit des vidéos (YouTube, TikTok, X/Twitter, Instagram…) en MP4/MP3, et convertit tes fichiers locaux en GIF, WEBM, MOV, MP3… Sans pub, 100 % local.",
+  "main": "src/main.js",
+  "license": "MIT",
+  "author": "Konvert",
+  "scripts": {
+    "start": "electron .",
+    "icon": "node scripts/make-icon.js",
+    "dist": "electron-builder",
+    "dist:mac": "electron-builder --mac",
+    "dist:win": "electron-builder --win"
+  },
+  "dependencies": {
+    "ffmpeg-static": "^5.3.0"
+  },
+  "devDependencies": {
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "app.konvert.desktop",
+    "productName": "Konvert",
+    "directories": {
+      "buildResources": "build",
+      "output": "dist"
+    },
+    "files": [
+      "src/**/*",
+      "package.json"
+    ],
+    "asarUnpack": [
+      "node_modules/ffmpeg-static/**"
+    ],
+    "afterPack": "build/afterPack.js",
+    "mac": {
+      "category": "public.app-category.video",
+      "target": [
+        "dmg",
+        "zip"
+      ],
+      "identity": null,
+      "icon": "build/icon.png"
+    },
+    "dmg": {
+      "artifactName": "Konvert-${version}-mac-${arch}.dmg"
+    },
+    "win": {
+      "target": [
+        "nsis",
+        "portable"
+      ],
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "artifactName": "Konvert-Setup-${version}.exe"
+    },
+    "portable": {
+      "artifactName": "Konvert-Portable-${version}.exe"
+    },
+    "publish": {
+      "provider": "github"
+    },
+    "electronLanguages": [
+      "fr",
+      "en"
+    ]
+  },
+  "allowScripts": {
+    "electron-winstaller@5.4.0": true,
+    "ffmpeg-static@5.3.0": true
+  }
+}

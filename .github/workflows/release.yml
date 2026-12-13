@@ -1,0 +1,50 @@
+name: Build & Release
+
+# Crée une release GitHub avec les installateurs Mac et Windows
+# à chaque tag "v*" (ex : git tag v1.0.0 && git push --tags).
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            arch: arm64
+            target: --mac --arm64
+          - os: macos-latest
+            arch: x64
+            target: --mac --x64
+          - os: windows-latest
+            arch: x64
+            target: --win --x64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Installer les dépendances
+        run: npm ci
+        env:
+          # ffmpeg-static télécharge le binaire de l'architecture ciblée
+          npm_config_arch: ${{ matrix.arch }}
+
+      - name: Générer l'icône
+        run: npm run icon
+
+      - name: Construire et publier
+        run: npx electron-builder ${{ matrix.target }} --publish always
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CSC_IDENTITY_AUTO_DISCOVERY: false
