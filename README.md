@@ -45,7 +45,7 @@ Si SmartScreen affiche « Windows a protégé votre ordinateur », clique sur **
 Il faut [Node.js](https://nodejs.org) 20 ou plus.
 
 ```bash
-git clone https://github.com/<ton-compte>/konvert.git
+git clone https://github.com/Tib688/konvert.git
 cd konvert
 npm install
 npm start
