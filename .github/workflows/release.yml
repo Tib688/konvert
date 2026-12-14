@@ -14,25 +14,17 @@ jobs:
   release:
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v5
       - name: Créer la release
         run: |
-          gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
-          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "Konvert $GITHUB_REF_NAME" --notes "$NOTES"
+          .github/release-notes.sh "$GITHUB_REF_NAME" "$GITHUB_REPOSITORY" > notes.md
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --notes-file notes.md
+          else
+            gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "Konvert $GITHUB_REF_NAME" --notes-file notes.md
+          fi
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          NOTES: |
-            ## Télécharger
-            | Système | Fichier |
-            | --- | --- |
-            | Mac Apple Silicon (M1, M2, M3, M4…) | `Konvert-…-mac-arm64.dmg` |
-            | Mac Intel | `Konvert-…-mac-x64.dmg` |
-            | Windows (installateur) | `Konvert-Setup-….exe` |
-            | Windows (sans installation) | `Konvert-Portable-….exe` |
-
-            **Mac :** après avoir glissé Konvert dans Applications, lance une fois dans le Terminal :
-            `xattr -cr /Applications/Konvert.app`
-
-            **Windows :** si SmartScreen bloque, clique sur « Informations complémentaires » → « Exécuter quand même ».
 
   build:
     needs: release
@@ -43,6 +35,7 @@ jobs:
           - os: macos-latest
             arch: arm64
             target: --mac --arm64
+          # Le Mac Intel se construit aussi sur un Mac Apple Silicon (moins d'attente)
           - os: macos-latest
             arch: x64
             target: --mac --x64
@@ -76,5 +69,24 @@ jobs:
           files=(dist/Konvert-*.dmg dist/Konvert-*.exe)
           ls -la "${files[@]}"
           gh release upload "$GITHUB_REF_NAME" "${files[@]}" --clobber --repo "$GITHUB_REPOSITORY"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # Garde-fou : la release doit contenir les 4 fichiers, Mac compris
+  check:
+    needs: build
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Vérifier que Mac et Windows sont bien publiés
+        run: |
+          V="${GITHUB_REF_NAME#v}"
+          have=$(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json assets -q '.assets[].name')
+          echo "$have"
+          missing=0
+          for f in "Konvert-$V-mac-arm64.dmg" "Konvert-$V-mac-x64.dmg" "Konvert-Setup-$V.exe" "Konvert-Portable-$V.exe"; do
+            grep -qx "$f" <<< "$have" || { echo "::error::Fichier manquant dans la release : $f"; missing=1; }
+          done
+          exit $missing
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
