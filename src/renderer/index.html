@@ -2,7 +2,7 @@
 <html lang="fr">
 <head>
   <meta charset="utf-8" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' https: data:; style-src 'self'; script-src 'self'" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' https: data: kfile:; media-src 'self' kfile:; style-src 'self'; script-src 'self'" />
   <title>Konvert</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
@@ -28,6 +28,14 @@
     <symbol id="i-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5v5.5m0 3v.01"/></symbol>
     <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3.5l7 2.8v5.4c0 4.3-2.9 7.6-7 8.8-4.1-1.2-7-4.5-7-8.8V6.3z"/><path d="M9 12l2 2 4-4"/></symbol>
     <symbol id="i-inbox" viewBox="0 0 24 24"><path d="M3.5 13.5l2.6-7.2a2 2 0 0 1 1.9-1.3h8a2 2 0 0 1 1.9 1.3l2.6 7.2v4a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/><path d="M3.5 13.5h4.5l1.5 2.5h5l1.5-2.5h4.5"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="i-pencil" viewBox="0 0 24 24"><path d="M15.5 5.5l3 3M4.5 19.5l1-4L16 5a2.1 2.1 0 0 1 3 3L8.5 18.5z"/></symbol>
+    <symbol id="i-bookmark" viewBox="0 0 24 24"><path d="M6.5 4.5h11v15L12 15.5l-5.5 4z"/></symbol>
+    <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.5"/><path d="M5 19.5c1.2-3.3 3.8-5 7-5s5.8 1.7 7 5"/></symbol>
+    <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="9" r="3"/><path d="M3.5 19c1-2.8 3-4.3 5.5-4.3s4.5 1.5 5.5 4.3"/><path d="M15.5 6.3a3 3 0 0 1 0 5.4M17.5 14.9c1.4.6 2.4 1.9 3 4.1"/></symbol>
+    <symbol id="i-send" viewBox="0 0 24 24"><path d="M20.5 3.5 10 14M20.5 3.5l-6.5 17-4-6.5-6.5-4z"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 12.5h9l1-12.5"/></symbol>
+    <symbol id="i-scissors" viewBox="0 0 24 24"><circle cx="6.5" cy="6.5" r="2.5"/><circle cx="6.5" cy="17.5" r="2.5"/><path d="M8.5 8 19.5 18M8.5 16 19.5 6"/></symbol>
     <symbol id="i-chevron" viewBox="0 0 24 24"><path d="M7 10l5 5 5-5"/></symbol>
   </svg>
 
@@ -55,8 +63,11 @@
         <button class="nav-item" data-view="convert">
           <svg class="ic"><use href="#i-convert"/></svg><span>Convertir</span><kbd class="keycap">⌘2</kbd>
         </button>
+        <button class="nav-item" data-view="profile">
+          <svg class="ic"><use href="#i-user"/></svg><span>Profil <em class="beta">bêta</em></span><kbd class="keycap">⌘3</kbd>
+        </button>
         <button class="nav-item" data-view="settings">
-          <svg class="ic"><use href="#i-settings"/></svg><span>Réglages</span><kbd class="keycap">⌘3</kbd>
+          <svg class="ic"><use href="#i-settings"/></svg><span>Réglages</span><kbd class="keycap">⌘4</kbd>
         </button>
       </nav>
 
@@ -101,6 +112,11 @@
               <svg class="ic"><use href="#i-download"/></svg>Télécharger
             </button>
           </div>
+          <div class="clip-suggest" id="clip-suggest" hidden>
+            <svg class="ic"><use href="#i-clipboard"/></svg><span>Lien copié</span><span class="clip-url mono" id="clip-url"></span>
+            <button class="btn ghost xs" id="clip-use" type="button">Utiliser</button>
+            <button class="icon-btn" id="clip-dismiss" type="button" title="Ignorer"><svg class="ic"><use href="#i-x"/></svg></button>
+          </div>
           <div class="composer-foot" id="composer-hint">Un lien collé n’importe où dans la fenêtre arrive ici</div>
         </div>
 
@@ -123,6 +139,10 @@
 
         <h2 class="section-title">Options</h2>
         <div class="panel-card rows">
+          <div class="row">
+            <div class="row-text"><b>Nom du fichier</b><span id="dl-name-hint">Vide : le titre de la vidéo</span></div>
+            <div class="name-input"><input id="dl-name" type="text" spellcheck="false" placeholder="Titre de la vidéo" /><span class="mono" id="dl-name-ext">.mp4</span></div>
+          </div>
           <div class="row" id="video-quality-row">
             <div class="row-text"><b>Qualité vidéo</b><span>La meilleure disponible si celle-ci n’existe pas</span></div>
             <div class="select"><select id="dl-quality">
@@ -144,6 +164,10 @@
               <option value="128K">128 kbps</option>
             </select><svg class="ic sm"><use href="#i-chevron"/></svg></div>
           </div>
+          <div class="row">
+            <div class="row-text"><b>Passage</b><span>Ne garder qu’une partie, par exemple de 1:20 à 2:05</span></div>
+            <div class="clip-range"><input id="dl-from" class="mono" type="text" placeholder="0:00" aria-label="Début" /><span>à</span><input id="dl-to" class="mono" type="text" placeholder="fin" aria-label="Fin" /></div>
+          </div>
           <label class="row" id="nowm-row">
             <div class="row-text"><b>Sans filigrane</b><span>Pour les liens TikTok, quand la plateforme le propose</span></div>
             <input type="checkbox" class="switch" id="dl-nowm" checked />
@@ -151,6 +175,10 @@
           <label class="row" id="compat-row">
             <div class="row-text"><b>Compatibilité maximale</b><span>H.264, lisible sur iPhone, QuickTime et Windows</span></div>
             <input type="checkbox" class="switch" id="dl-compat" checked />
+          </label>
+          <label class="row" id="subs-row">
+            <div class="row-text"><b>Sous-titres</b><span>Français ou anglais, intégrés à la vidéo s’ils existent</span></div>
+            <input type="checkbox" class="switch" id="dl-subs" />
           </label>
           <label class="row">
             <div class="row-text"><b>Titre et miniature</b><span>Ajoutés dans le fichier</span></div>
@@ -198,6 +226,10 @@
 
         <h2 class="section-title">Réglages de sortie</h2>
         <div class="panel-card fields">
+          <label class="field field-wide">
+            <span>Nom du fichier</span>
+            <div class="name-input"><input id="cv-name" type="text" spellcheck="false" placeholder="Nom d’origine" /><span class="mono" id="cv-name-ext">.gif</span></div>
+          </label>
           <label class="field">
             <span>Qualité</span>
             <div class="select"><select id="cv-quality">
@@ -236,6 +268,31 @@
         </div>
       </section>
 
+      <!-- Profil (bêta) -->
+      <section class="view" id="view-profile" data-view="profile" hidden>
+        <header class="view-head profile-head">
+          <span class="avatar" id="avatar" aria-hidden="true"></span>
+          <div class="profile-id">
+            <input id="profile-name" type="text" spellcheck="false" maxlength="40" placeholder="Ton pseudo" aria-label="Pseudo" />
+            <p class="lede">Profil en bêta. Tout reste sur cet ordinateur.</p>
+          </div>
+        </header>
+
+        <h2 class="section-title">Bibliothèque <span class="mono count" id="lib-count"></span></h2>
+        <ul class="library" id="library"></ul>
+        <div class="lib-empty" id="lib-empty">
+          <svg class="ic"><use href="#i-bookmark"/></svg>
+          <span>Garde tes fichiers préférés ici avec l’icône signet, dans Activité ou dans l’aperçu</span>
+        </div>
+
+        <h2 class="section-title">Amis et transferts</h2>
+        <div class="panel-card soon">
+          <div class="soon-icons"><svg class="ic"><use href="#i-users"/></svg><svg class="ic"><use href="#i-send"/></svg></div>
+          <div class="row-text"><b>Envoyer un fichier à un ami, directement depuis Konvert</b><span>Bientôt disponible</span></div>
+          <button class="btn ghost sm" type="button" disabled>Ajouter un ami</button>
+        </div>
+      </section>
+
       <!-- Réglages -->
       <section class="view" id="view-settings" data-view="settings" hidden>
         <header class="view-head">
@@ -251,6 +308,10 @@
               <button class="btn ghost sm" id="change-out" type="button">Changer…</button>
             </div>
           </div>
+          <label class="row">
+            <div class="row-text"><b>Notification à la fin</b><span>Quand Konvert n’est pas au premier plan</span></div>
+            <input type="checkbox" class="switch" id="set-notify" />
+          </label>
           <label class="row">
             <div class="row-text"><b>Conversions à côté de l’original</b><span>Sinon dans le dossier des téléchargements</span></div>
             <input type="checkbox" class="switch" id="set-next" />
@@ -299,6 +360,24 @@
       </div>
       <button class="btn ghost activity-foot" id="open-out-2" type="button"><svg class="ic sm"><use href="#i-folder"/></svg>Ouvrir le dossier</button>
     </aside>
+  </div>
+
+  <div class="preview" id="preview" hidden>
+    <div class="preview-card" role="dialog" aria-modal="true" aria-label="Aperçu">
+      <div class="preview-media" id="preview-media"></div>
+      <div class="preview-bar">
+        <div class="preview-name">
+          <input id="preview-name" type="text" spellcheck="false" aria-label="Nom du fichier" />
+          <span class="mono" id="preview-ext"></span>
+        </div>
+        <div class="preview-actions">
+          <button class="icon-btn" id="preview-keep" type="button" title="Garder dans la bibliothèque"><svg class="ic"><use href="#i-bookmark"/></svg></button>
+          <button class="btn ghost sm" id="preview-folder" type="button"><svg class="ic"><use href="#i-folder"/></svg>Dossier</button>
+          <button class="btn ghost sm" id="preview-open" type="button"><svg class="ic"><use href="#i-play"/></svg>Ouvrir</button>
+          <button class="icon-btn" id="preview-close" type="button" title="Fermer"><svg class="ic"><use href="#i-x"/></svg></button>
+        </div>
+      </div>
+    </div>
   </div>
 
   <div class="toasts" id="toasts" aria-live="polite"></div>

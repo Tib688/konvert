@@ -54,13 +54,14 @@
     $('.content').scrollTop = 0;
     moveIndicator();
     if (name === 'download') $('#url').focus();
+    if (name === 'profile') renderLibrary();
   }
 
   $$('.nav-item').forEach((b) => b.addEventListener('click', () => showView(b.dataset.view)));
   // Raccourcis clavier : pas d'animation, on bascule instantanément
   document.addEventListener('keydown', (e) => {
     if (!(IS_MAC ? e.metaKey : e.ctrlKey)) return;
-    const view = { 1: 'download', 2: 'convert', 3: 'settings' }[e.key];
+    const view = { 1: 'download', 2: 'convert', 3: 'profile', 4: 'settings' }[e.key];
     if (view) {
       e.preventDefault();
       showView(view, { animate: false });
@@ -108,6 +109,8 @@
     $('#audio-quality-row').hidden = !(dlFormat === 'mp3' || dlFormat === 'm4a');
     $('#compat-row').hidden = !isVideo;
     $('#nowm-row').hidden = !isVideo;
+    $('#subs-row').hidden = !isVideo;
+    $('#dl-name-ext').textContent = `.${dlFormat}`;
 
     const urls = parseUrls(urlInput.value);
     const platform = urls.length ? PLATFORMS.find((p) => p.re.test(urls[0])) : null;
@@ -126,6 +129,7 @@
       badge.hidden = true;
     }
 
+    $('#dl-name-hint').textContent = urls.length > 1 ? 'Numéroté pour chaque lien : nom 1, nom 2…' : 'Vide : le titre de la vidéo';
     const hint = $('#composer-hint');
     if (urls.length > 1) hint.innerHTML = `<b>${urls.length} liens</b>, enregistrés en .${dlFormat}`;
     else if (urls.some(isTikTok) && isVideo) hint.innerHTML = $('#dl-nowm').checked ? '<b>TikTok</b>, version sans filigrane si elle existe' : '<b>TikTok</b>, filigrane conservé';
@@ -160,9 +164,14 @@
       toast(urlInput.value.trim() ? 'Ce texte n’est pas un lien' : 'Colle d’abord un lien', 'err');
       return;
     }
-    for (const url of urls) {
+    const baseName = $('#dl-name').value.trim();
+    urls.forEach((url, i) => {
       k.download({
         url,
+        filename: baseName ? (urls.length > 1 ? `${baseName} ${i + 1}` : baseName) : '',
+        clipStart: $('#dl-from').value,
+        clipEnd: $('#dl-to').value,
+        subtitles: dlFormat === 'mp4' && $('#dl-subs').checked,
         format: dlFormat,
         quality: $('#dl-quality').value,
         audioQuality: $('#dl-audio-quality').value,
@@ -171,8 +180,11 @@
         metadata: $('#dl-meta').checked,
         playlist: $('#dl-playlist').checked,
       });
-    }
+    });
     urlInput.value = '';
+    $('#dl-name').value = '';
+    $('#dl-from').value = '';
+    $('#dl-to').value = '';
     updateDownloadOptions();
   }
 
@@ -200,6 +212,8 @@
     $$('[data-for="timed"]').forEach((el) => (el.hidden = IMAGE_OUT.includes(cvFormat)));
     $('#cv-start-label').textContent = IMAGE_OUT.includes(cvFormat) ? 'Instant capturé' : 'Début';
     $('#cv-width').placeholder = ANIMATED_OUT.includes(cvFormat) ? '480' : 'Originale';
+    $('#cv-name-ext').textContent = `.${cvFormat}`;
+    $('#cv-name').placeholder = files.length > 1 ? 'Nom 1, nom 2…' : 'Nom d’origine';
 
     const n = files.length;
     $('#convert-btn').disabled = n === 0;
@@ -210,6 +224,7 @@
   function addFiles(paths) {
     const before = files.length;
     for (const p of paths) if (p && !files.includes(p)) files.push(p);
+    k.allowMedia(paths);
     renderFiles();
     if (files.length > before) showView('convert');
   }
@@ -227,7 +242,7 @@
       li.dataset.path = p;
       const name = p.split(/[\\/]/).pop();
       const ext = name.includes('.') ? '.' + name.split('.').pop().toLowerCase() : '';
-      li.innerHTML = `${icon('file', 'ic sm')}<span class="name"></span><span class="ext"></span><button class="icon-btn" title="Retirer">${icon('x', 'ic sm')}</button>`;
+      li.innerHTML = `<span class="fthumb">${icon('file', 'ic sm')}</span><span class="name"></span><span class="ext"></span><button class="icon-btn" title="Retirer">${icon('x', 'ic sm')}</button>`;
       $('.name', li).textContent = name;
       $('.name', li).title = p;
       $('.ext', li).textContent = ext;
@@ -237,6 +252,12 @@
         renderFiles();
       });
       list.append(li);
+      k.thumb(p).then((url) => {
+        if (!url) return;
+        const img = new Image();
+        img.src = url;
+        $('.fthumb', li).replaceChildren(img);
+      });
     }
     // Les fichiers retirés sortent en douceur
     for (const li of existing.values()) {
@@ -250,9 +271,11 @@
 
   $('#convert-btn').addEventListener('click', () => {
     if (!files.length) return;
-    for (const input of files) {
+    const baseName = $('#cv-name').value.trim();
+    files.forEach((input, i) => {
       k.convert({
         input,
+        filename: baseName ? (files.length > 1 ? `${baseName} ${i + 1}` : baseName) : '',
         format: cvFormat,
         quality: $('#cv-quality').value,
         width: $('#cv-width').value,
@@ -261,7 +284,8 @@
         end: $('#cv-end').value,
         mute: $('#cv-mute').checked,
       });
-    }
+    });
+    $('#cv-name').value = '';
     toast(`${files.length > 1 ? `${files.length} conversions lancées` : 'Conversion lancée'} en .${cvFormat}`);
     files = [];
     renderFiles();
@@ -339,12 +363,24 @@
     const el = jobEls.get(id) || createJobEl(id);
     const fmt = (s.format || '').toLowerCase();
     const shortTitle = s.kind === 'download' && s.title === s.source?.url ? s.title.replace(/^https?:\/\/(www\.)?/, '') : s.title;
-    $('.job-title', el).textContent = shortTitle || '';
+    if (!el.querySelector('.job-title-input')) $('.job-title', el).textContent = s.status === 'done' && s.file ? baseName(s.file) : shortTitle || '';
     $('.job-title', el).title = s.title || '';
     $('.badge', el).textContent = fmt ? `.${fmt}` : '';
 
     const thumb = $('.thumb', el);
+    // Fichier terminé sans miniature en ligne : on la fabrique (un GIF reste animé)
+    if (s.status === 'done' && s.file && !s.thumbAsked && (!s.thumbnail || s.kind === 'convert')) {
+      s.thumbAsked = true;
+      k.thumb(s.file).then((url) => {
+        if (url && jobState.get(id) === s) {
+          s.thumbnail = url;
+          renderJob(id);
+        }
+      });
+    }
+    thumb.classList.toggle('clickable', s.status === 'done' && !!s.file);
     if (s.thumbnail && thumb.dataset.src !== s.thumbnail) {
+      thumb.querySelector('img')?.remove();
       thumb.dataset.src = s.thumbnail;
       const img = new Image();
       img.onload = () => img.classList.add('loaded');
@@ -367,7 +403,7 @@
       if (s.eta && !/N\/A|Unknown/.test(s.eta)) parts.push(`reste ${s.eta}`);
       meta = parts.join(' · ');
     }
-    $('.meta-text', el).textContent = meta;
+    $('.meta-text', el).textContent = s.status === 'done' ? '' : meta;
     $('.meta-text', el).title = s.file || '';
 
     const errEl = $('.job-error', el);
@@ -375,7 +411,9 @@
     if (s.status === 'error') errEl.textContent = s.error || 'Erreur inconnue';
 
     const actions = $('.job-actions', el);
-    const key = `${s.status}|${!!s.file}`;
+    el.draggable = s.status === 'done' && !!s.file;
+    const kept = library.some((it) => it.file === s.file);
+    const key = `${s.status}|${s.file}|${kept}`;
     if (actions.dataset.key !== key) {
       actions.dataset.key = key;
       actions.replaceChildren();
@@ -386,10 +424,12 @@
         b.innerHTML = icon(name, 'ic sm');
         b.addEventListener('click', fn);
         actions.append(b);
+        return b;
       };
       if (active) add('x', 'Annuler', () => k.cancel(id));
       if (s.status === 'done' && s.file) {
-        add('play', 'Ouvrir', () => run(k.openPath(s.file)));
+        add('pencil', 'Renommer', () => startRename(id));
+        add('bookmark', kept ? 'Dans la bibliothèque' : 'Garder dans la bibliothèque', () => keep(s)).classList.toggle('on', kept);
         add('folder', 'Afficher dans le dossier', () => run(k.showItem(s.file)));
       }
       if ((s.status === 'error' || s.status === 'cancelled') && s.source) {
@@ -411,6 +451,68 @@
       setTimeout(() => el.remove(), 200);
     }
     refreshCounters();
+  }
+
+  const baseName = (p) => p.split(/[\\/]/).pop().replace(/\.[^.]+$/, '');
+
+  // Clic sur la miniature : aperçu. Glisser la carte : le fichier part vers le Bureau, un mail…
+  $('#jobs').addEventListener('click', (e) => {
+    const t = e.target.closest('.thumb.clickable');
+    if (!t) return;
+    const id = [...jobEls].find(([, li]) => li.contains(t))?.[0];
+    const s = jobState.get(id);
+    if (s?.file) openPreview({ file: s.file, title: s.title, thumbnail: s.thumbnail, sourceUrl: s.source?.url });
+  });
+  $('#jobs').addEventListener('dragstart', (e) => {
+    const li = e.target.closest('.job');
+    const id = [...jobEls].find(([, el]) => el === li)?.[0];
+    const s = jobState.get(id);
+    e.preventDefault();
+    if (s?.status === 'done' && s.file) k.startDrag(s.file);
+  });
+
+  function startRename(id) {
+    const s = jobState.get(id);
+    const el = jobEls.get(id);
+    const titleEl = $('.job-title', el);
+    const input = document.createElement('input');
+    input.className = 'job-title-input';
+    input.value = baseName(s.file);
+    input.spellcheck = false;
+    titleEl.replaceChildren(input);
+    input.focus();
+    input.select();
+    let done = false;
+    const finish = async (save) => {
+      if (done) return;
+      done = true;
+      if (save && input.value.trim() && input.value.trim() !== baseName(s.file)) {
+        const r = await k.rename(s.file, input.value);
+        if (r.error) toast(r.error, 'err');
+        else {
+          await refreshLibrary();
+          s.file = r.path;
+          toast('Fichier renommé', 'ok');
+        }
+      }
+      titleEl.replaceChildren();
+      renderJob(id);
+    };
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') finish(true);
+      if (e.key === 'Escape') finish(false);
+    });
+    input.addEventListener('blur', () => finish(true));
+  }
+
+  async function keep(item) {
+    if (library.some((it) => it.file === item.file)) {
+      showView('profile');
+      return;
+    }
+    library = await k.libraryAdd({ file: item.file, title: item.title, thumbnail: /^https:/.test(item.thumbnail || '') ? item.thumbnail : null, sourceUrl: item.source?.url || item.sourceUrl });
+    toast('Gardé dans la bibliothèque', 'ok');
+    afterLibraryChange();
   }
 
   k.onJob((data) => {
@@ -438,6 +540,199 @@
       $('#engine-title').textContent = running ? `${running} tâche${running > 1 ? 's' : ''} en cours` : 'Moteur prêt';
     }
   }
+
+  /* ---------- Aperçu ---------- */
+
+  let previewItem = null;
+  async function openPreview(item) {
+    const media = await k.mediaUrl(item.file);
+    if (!media) {
+      toast('Fichier introuvable : il a peut-être été déplacé ou supprimé.', 'err');
+      return;
+    }
+    previewItem = item;
+    const box = $('#preview-media');
+    box.replaceChildren();
+    if (media.kind === 'image') {
+      const img = new Image();
+      img.src = media.url; // un GIF s'anime tout seul
+      box.append(img);
+    } else if (media.kind === 'video') {
+      const v = document.createElement('video');
+      v.src = media.url;
+      v.controls = true;
+      v.autoplay = true;
+      v.playsInline = true;
+      box.append(v);
+    } else {
+      const wrap = document.createElement('div');
+      wrap.className = 'audio';
+      const cover = item.thumbnail || (await k.thumb(item.file));
+      if (cover) {
+        const img = new Image();
+        img.src = cover;
+        wrap.append(img);
+      } else wrap.insertAdjacentHTML('beforeend', `<span class="cover">${icon('music', 'ic lg')}</span>`);
+      const a = document.createElement('audio');
+      a.src = media.url;
+      a.controls = true;
+      a.autoplay = true;
+      wrap.append(a);
+      box.append(wrap);
+    }
+    $('#preview-name').value = baseName(item.file);
+    $('#preview-ext').textContent = '.' + item.file.split('.').pop().toLowerCase();
+    updatePreviewKeep();
+    const p = $('#preview');
+    p.classList.remove('leaving');
+    p.hidden = false;
+  }
+  function updatePreviewKeep() {
+    const kept = previewItem && library.some((it) => it.file === previewItem.file);
+    $('#preview-keep').classList.toggle('on', !!kept);
+    $('#preview-keep').title = kept ? 'Dans la bibliothèque' : 'Garder dans la bibliothèque';
+  }
+  function closePreview() {
+    const p = $('#preview');
+    if (p.hidden) return;
+    p.querySelectorAll('video, audio').forEach((m) => m.pause());
+    p.classList.add('leaving');
+    setTimeout(() => {
+      p.hidden = true;
+      $('#preview-media').replaceChildren();
+    }, 150);
+    previewItem = null;
+  }
+  async function renamePreview() {
+    if (!previewItem) return;
+    const name = $('#preview-name').value.trim();
+    if (!name || name === baseName(previewItem.file)) return;
+    const old = previewItem.file;
+    const r = await k.rename(old, name);
+    if (r.error) {
+      toast(r.error, 'err');
+      $('#preview-name').value = baseName(old);
+      return;
+    }
+    previewItem.file = r.path;
+    for (const [id, s] of jobState) if (s.file === old) { s.file = r.path; renderJob(id); }
+    await refreshLibrary();
+    toast('Fichier renommé', 'ok');
+  }
+  $('#preview-close').addEventListener('click', closePreview);
+  $('#preview').addEventListener('click', (e) => e.target.id === 'preview' && closePreview());
+  $('#preview-open').addEventListener('click', () => previewItem && run(k.openPath(previewItem.file)));
+  $('#preview-folder').addEventListener('click', () => previewItem && run(k.showItem(previewItem.file)));
+  $('#preview-keep').addEventListener('click', async () => {
+    if (!previewItem) return;
+    if (library.some((it) => it.file === previewItem.file)) {
+      const it = library.find((x) => x.file === previewItem.file);
+      library = await k.libraryRemove(it.id);
+      toast('Retiré de la bibliothèque');
+    } else {
+      await keep(previewItem);
+      return updatePreviewKeep();
+    }
+    afterLibraryChange();
+  });
+  $('#preview-name').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') e.target.blur();
+    if (e.key === 'Escape') {
+      e.target.value = previewItem ? baseName(previewItem.file) : '';
+      e.target.blur();
+    }
+  });
+  $('#preview-name').addEventListener('blur', renamePreview);
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !$('#preview').hidden && document.activeElement?.id !== 'preview-name') closePreview();
+  });
+
+  /* ---------- Profil et bibliothèque ---------- */
+
+  let library = [];
+  async function refreshLibrary() {
+    library = await k.libraryList();
+    afterLibraryChange();
+  }
+  function afterLibraryChange() {
+    for (const id of jobState.keys()) renderJob(id);
+    updatePreviewKeep();
+    if (currentView === 'profile') renderLibrary();
+  }
+  function renderLibrary() {
+    const list = $('#library');
+    $('#lib-empty').hidden = library.length > 0;
+    list.hidden = library.length === 0;
+    $('#lib-count').textContent = library.length || '';
+    const existing = new Map($$('.lib-item', list).map((li) => [li.dataset.id, li]));
+    library.forEach((it) => {
+      let li = existing.get(it.id);
+      if (li && li.dataset.file === it.file) {
+        existing.delete(it.id);
+        return;
+      }
+      li?.remove();
+      existing.delete(it.id);
+      li = document.createElement('li');
+      li.className = `lib-item${it.exists ? '' : ' missing'}`;
+      li.dataset.id = it.id;
+      li.dataset.file = it.file;
+      li.innerHTML = `<button class="lib-thumb" type="button">${icon(FORMAT_ICON[it.format] || 'music', 'ic lg')}</button>
+        <div class="lib-info"><span class="lib-title"></span><span class="lib-ext"></span><button class="icon-btn" title="Retirer de la bibliothèque">${icon('trash')}</button></div>`;
+      $('.lib-title', li).textContent = baseName(it.file);
+      $('.lib-title', li).title = it.exists ? it.file : 'Fichier introuvable';
+      $('.lib-ext', li).textContent = `.${it.format}`;
+      const setImg = (url) => {
+        if (!url) return;
+        const img = new Image();
+        img.src = url;
+        $('.lib-thumb', li).append(img);
+      };
+      if (it.exists) (it.kind === 'image' ? Promise.resolve(it.url) : k.thumb(it.file)).then((u) => setImg(u || it.thumbnail));
+      $('.lib-thumb', li).addEventListener('click', () => it.exists ? openPreview(it) : toast('Fichier introuvable : il a peut-être été déplacé ou supprimé.', 'err'));
+      $('.lib-info .icon-btn', li).addEventListener('click', async () => {
+        library = await k.libraryRemove(it.id);
+        afterLibraryChange();
+      });
+      const idx = library.indexOf(it);
+      list.insertBefore(li, list.children[idx] || null);
+    });
+    for (const li of existing.values()) {
+      li.classList.add('leaving');
+      setTimeout(() => li.remove(), 200);
+    }
+  }
+
+  function updateAvatar() {
+    const n = $('#profile-name').value.trim();
+    $('#avatar').textContent = n ? n[0].toUpperCase() : '';
+    $('#avatar').innerHTML = n ? $('#avatar').textContent : icon('user', 'ic lg');
+  }
+  $('#profile-name').addEventListener('input', updateAvatar);
+  $('#profile-name').addEventListener('change', (e) => k.setSettings({ profileName: e.target.value.trim() }));
+  $('#profile-name').addEventListener('keydown', (e) => e.key === 'Enter' && e.target.blur());
+
+  /* ---------- Lien copié détecté au retour dans l'app ---------- */
+
+  let lastClip = '';
+  async function checkClipboard() {
+    const text = ((await k.readClipboard()) || '').trim();
+    const url = parseUrls(text)[0];
+    if (!url || text === lastClip || urlInput.value.includes(url)) return;
+    lastClip = text;
+    $('#clip-url').textContent = url.replace(/^https?:\/\/(www\.)?/, '');
+    $('#clip-suggest').hidden = false;
+  }
+  $('#clip-use').addEventListener('click', async () => {
+    urlInput.value = ((await k.readClipboard()) || '').trim();
+    $('#clip-suggest').hidden = true;
+    showView('download');
+    updateDownloadOptions();
+    urlInput.focus();
+  });
+  $('#clip-dismiss').addEventListener('click', () => ($('#clip-suggest').hidden = true));
+  urlInput.addEventListener('input', () => ($('#clip-suggest').hidden = true));
+  window.addEventListener('focus', checkClipboard);
 
   /* ---------- Moteur yt-dlp ---------- */
 
@@ -482,6 +777,9 @@
     $('#out-dir').textContent = s.outputDir;
     $('#set-next').checked = s.convertNextToSource;
     $('#set-cookies').value = s.cookiesBrowser || '';
+    $('#set-notify').checked = s.notify !== false;
+    $('#profile-name').value = s.profileName || '';
+    updateAvatar();
   }
 
   $('#change-out').addEventListener('click', async () => {
@@ -493,6 +791,7 @@
   });
   $('#open-out').addEventListener('click', () => run(k.openOutput()));
   $('#open-out-2').addEventListener('click', () => run(k.openOutput()));
+  $('#set-notify').addEventListener('change', (e) => k.setSettings({ notify: e.target.checked }));
   $('#set-next').addEventListener('change', (e) => k.setSettings({ convertNextToSource: e.target.checked }));
   $('#set-cookies').addEventListener('change', (e) => {
     k.setSettings({ cookiesBrowser: e.target.value });
@@ -515,6 +814,7 @@
   window.addEventListener('resize', moveIndicator);
   moveIndicator();
   loadSettings();
+  refreshLibrary();
   updateDownloadOptions();
   updateConvertOptions();
   refreshCounters();

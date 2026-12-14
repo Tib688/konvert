@@ -1,4 +1,6 @@
-const { app, BrowserWindow, ipcMain, dialog, shell, clipboard } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, clipboard, protocol, net, Notification } = require('electron');
+const crypto = require('crypto');
+const { pathToFileURL } = require('url');
 const path = require('path');
 const fs = require('fs');
 const { spawn } = require('child_process');
@@ -18,11 +20,37 @@ const YTDLP_URL = 'https://github.com/yt-dlp/yt-dlp/releases/latest/download/' +
   (IS_WIN ? 'yt-dlp.exe' : IS_MAC ? 'yt-dlp_macos' : 'yt-dlp_linux');
 
 const SETTINGS_FILE = path.join(app.getPath('userData'), 'settings.json');
+const LIBRARY_FILE = path.join(app.getPath('userData'), 'library.json');
+const THUMB_DIR = path.join(app.getPath('userData'), 'thumbs');
+
+// Aperçus : le renderer ne lit jamais le disque directement. Il demande une adresse
+// kfile:// que le processus principal ne sert que pour les fichiers connus de l'app.
+protocol.registerSchemesAsPrivileged([
+  { scheme: 'kfile', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } },
+]);
+const MEDIA_EXT = {
+  image: ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp', 'avif'],
+  video: ['mp4', 'mov', 'mkv', 'webm', 'avi', 'm4v', 'flv', 'wmv', 'mpg', 'mpeg', '3gp', 'ts'],
+  audio: ['mp3', 'wav', 'm4a', 'aac', 'flac', 'ogg', 'opus'],
+};
+const knownFiles = new Set();
+function mediaKind(p) {
+  const ext = path.extname(p).slice(1).toLowerCase();
+  return Object.keys(MEDIA_EXT).find((k) => MEDIA_EXT[k].includes(ext)) || null;
+}
+function allowFile(p) {
+  if (p && mediaKind(p) && fs.existsSync(p)) knownFiles.add(path.resolve(p));
+}
+function fileUrl(p) {
+  return `kfile://media/${Buffer.from(path.resolve(p)).toString('base64url')}`;
+}
 const DEFAULT_SETTINGS = {
   outputDir: path.join(app.getPath('downloads'), 'Konvert'),
   convertNextToSource: true,
   cookiesBrowser: '',
   lastYtdlpUpdate: 0,
+  profileName: '',
+  notify: true,
 };
 
 let win;
@@ -45,7 +73,94 @@ function saveSettings() {
 }
 
 function send(channel, payload) {
+  if (channel === 'job') trackJob(payload);
   if (win && !win.isDestroyed()) win.webContents.send(channel, payload);
+}
+
+const jobInfo = new Map(); // id -> { kind, title, status, percent }
+function trackJob(p) {
+  const prev = jobInfo.get(p.id) || {};
+  const cur = { ...prev, ...p };
+  jobInfo.set(p.id, cur);
+  if (p.file) allowFile(p.file);
+  if (p.status === 'done' && prev.status !== 'done') notifyDone(cur);
+  if (['done', 'error', 'cancelled'].includes(p.status)) setTimeout(() => { jobInfo.delete(p.id); updateProgressBar(); }, 0);
+  updateProgressBar();
+}
+function updateProgressBar() {
+  if (!win || win.isDestroyed()) return;
+  const active = [...jobInfo.values()].filter((j) => ['preparing', 'running', 'processing'].includes(j.status));
+  if (!active.length) return win.setProgressBar(-1);
+  const avg = active.reduce((s, j) => s + (j.percent || 0), 0) / active.length / 100;
+  win.setProgressBar(avg > 0 ? Math.min(avg, 0.99) : 2); // 2 = indéterminé
+}
+function notifyDone(j) {
+  if (!settings.notify || !Notification.isSupported() || (win && win.isFocused())) return;
+  const n = new Notification({
+    title: j.kind === 'convert' ? 'Conversion terminée' : 'Téléchargement terminé',
+    body: j.file ? path.basename(j.file) : j.title || '',
+    silent: false,
+  });
+  n.on('click', () => { if (win) { win.show(); win.focus(); } });
+  n.show();
+}
+
+/* ---------- Bibliothèque (Profil) ---------- */
+
+function loadLibrary() {
+  try {
+    const items = JSON.parse(fs.readFileSync(LIBRARY_FILE, 'utf8'));
+    return Array.isArray(items) ? items : [];
+  } catch {
+    return [];
+  }
+}
+let library = loadLibrary();
+library.forEach((it) => allowFile(it.file));
+function saveLibrary() {
+  fs.mkdirSync(path.dirname(LIBRARY_FILE), { recursive: true });
+  fs.writeFileSync(LIBRARY_FILE, JSON.stringify(library, null, 2));
+}
+function libraryView() {
+  return library.map((it) => ({ ...it, exists: fs.existsSync(it.file), url: fs.existsSync(it.file) ? fileUrl(it.file) : null, kind: mediaKind(it.file) }));
+}
+
+/* ---------- Miniatures et noms de fichiers ---------- */
+
+function thumbFor(p) {
+  return new Promise((resolve) => {
+    const kind = mediaKind(p);
+    if (!kind || !fs.existsSync(p)) return resolve(null);
+    allowFile(p);
+    if (kind === 'image') return resolve(fileUrl(p)); // un GIF reste animé
+    const st = fs.statSync(p);
+    const key = crypto.createHash('sha1').update(`${p}|${st.size}|${st.mtimeMs}`).digest('hex').slice(0, 16);
+    const out = path.join(THUMB_DIR, `${key}.jpg`);
+    const done = () => { if (fs.existsSync(out)) { knownFiles.add(out); resolve(fileUrl(out)); } else resolve(null); };
+    if (fs.existsSync(out)) return done();
+    fs.mkdirSync(THUMB_DIR, { recursive: true });
+    // Vidéo : une image prise à 1 s (ou au début). Audio : la pochette intégrée s'il y en a une.
+    const attempt = (seek, next) => {
+      const args = ['-hide_banner', '-loglevel', 'error', '-y'];
+      if (seek) args.push('-ss', seek);
+      args.push('-i', p, '-map', '0:v:0', '-frames:v', '1', '-vf', 'scale=480:-2', out);
+      const c = spawn(FFMPEG, args);
+      c.on('error', () => resolve(null));
+      c.on('close', () => (fs.existsSync(out) || !next ? done() : next()));
+    };
+    if (kind === 'video') attempt('1', () => attempt(null));
+    else attempt(null);
+  });
+}
+
+// Garde un nom lisible sur Mac comme sur Windows
+function cleanName(name) {
+  return String(name || '')
+    .replace(/[\\/:*?"<>|\u0000-\u001f]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/^\.+/, '')
+    .slice(0, 180);
 }
 
 function createWindow() {
@@ -184,11 +299,16 @@ function buildDownloadArgs(o) {
     '--ffmpeg-location', FFMPEG,
     '--js-runtimes', `node:${process.execPath}`,
     '-P', settings.outputDir,
-    '-o', o.playlist ? '%(playlist_title|)s/%(title).150B [%(id)s].%(ext)s' : '%(title).150B [%(id)s].%(ext)s',
+    '-o', o.playlist ? '%(playlist_title|)s/%(title).150B [%(id)s].%(ext)s'
+      : cleanName(o.filename) ? `${cleanName(o.filename).replace(/%/g, '%%')}.%(ext)s` : '%(title).150B [%(id)s].%(ext)s',
     o.playlist ? '--yes-playlist' : '--no-playlist',
   ];
   if (settings.cookiesBrowser) args.push('--cookies-from-browser', settings.cookiesBrowser);
   if (o.metadata) args.push('--embed-metadata');
+  // Ne garder qu'un passage de la vidéo, par exemple 1:20 à 2:05
+  const from = (o.clipStart || '').trim();
+  const to = (o.clipEnd || '').trim();
+  if (from || to) args.push('--download-sections', `*${from || '0'}-${to || 'inf'}`, '--force-keyframes-at-cuts');
 
   if (AUDIO_FORMATS.includes(o.format)) {
     args.push('-f', 'ba/b', '-x', '--audio-format', o.format);
@@ -205,6 +325,7 @@ function buildDownloadArgs(o) {
     if (o.compat) sort.push('vcodec:h264', 'acodec:aac');
     sort.push('ext:mp4:m4a');
     args.push('-S', sort.join(','), '--merge-output-format', 'mp4', '--remux-video', 'mp4');
+    if (o.subtitles) args.push('--write-subs', '--sub-langs', 'fr.*,en.*', '--embed-subs', '--compat-options', 'no-keep-subs');
     if (o.metadata) args.push('--embed-thumbnail');
   }
   args.push('--', o.url);
@@ -278,7 +399,8 @@ function friendlyError(msg) {
 
 function startConvert(o) {
   const id = newJobId();
-  const base = path.parse(o.input).name;
+  const base = cleanName(o.filename) || path.parse(o.input).name;
+  allowFile(o.input);
   const dir = settings.convertNextToSource ? path.dirname(o.input) : settings.outputDir;
   fs.mkdirSync(dir, { recursive: true });
   const output = uniquePath(dir, base, o.format);
@@ -355,9 +477,75 @@ ipcMain.handle('dialog:files', async () => {
       { name: 'Tous les fichiers', extensions: ['*'] },
     ],
   });
-  return r.canceled ? [] : r.filePaths;
+  if (r.canceled) return [];
+  r.filePaths.forEach(allowFile);
+  return r.filePaths;
 });
 ipcMain.handle('clipboard:read', () => clipboard.readText());
+
+// Fichiers choisis ou déposés par l'utilisateur : autorisés pour l'aperçu
+ipcMain.handle('media:allow', (_e, paths) => { (paths || []).forEach(allowFile); });
+ipcMain.handle('media:thumb', (_e, p) => thumbFor(p));
+ipcMain.handle('media:url', (_e, p) => {
+  if (!p || !knownFiles.has(path.resolve(p)) || !fs.existsSync(p)) return null;
+  return { url: fileUrl(p), kind: mediaKind(p) };
+});
+
+// Renommer un fichier produit par l'app, dans son dossier, en gardant l'extension
+ipcMain.handle('file:rename', (_e, p, newName) => {
+  const abs = path.resolve(p || '');
+  if (!knownFiles.has(abs)) return { error: 'Ce fichier ne peut pas être renommé ici' };
+  if (!fs.existsSync(abs)) return { error: 'Fichier introuvable : il a peut-être été déplacé ou supprimé.' };
+  const base = cleanName(newName);
+  if (!base) return { error: 'Le nom est vide' };
+  const { dir, ext, name } = path.parse(abs);
+  if (base === name) return { path: abs };
+  const target = path.join(dir, base + ext);
+  if (fs.existsSync(target)) return { error: 'Un fichier porte déjà ce nom' };
+  try {
+    fs.renameSync(abs, target);
+  } catch (e) {
+    return { error: `Renommage impossible : ${e.message}` };
+  }
+  knownFiles.delete(abs);
+  knownFiles.add(target);
+  library = library.map((it) => (it.file === abs ? { ...it, file: target, title: base } : it));
+  saveLibrary();
+  return { path: target };
+});
+
+// Glisser un fichier terminé vers le Bureau, un mail, une messagerie…
+ipcMain.on('file:drag', async (e, p) => {
+  const abs = path.resolve(p || '');
+  if (!knownFiles.has(abs) || !fs.existsSync(abs)) return;
+  const icon = await app.getFileIcon(abs, { size: 'normal' });
+  e.sender.startDrag({ file: abs, icon });
+});
+
+ipcMain.handle('library:list', () => libraryView());
+ipcMain.handle('library:add', (_e, item) => {
+  const abs = path.resolve(item?.file || '');
+  if (!knownFiles.has(abs)) return libraryView();
+  if (!library.some((it) => it.file === abs)) {
+    library.unshift({
+      id: crypto.randomUUID(),
+      file: abs,
+      title: String(item.title || path.parse(abs).name).slice(0, 300),
+      format: path.extname(abs).slice(1).toLowerCase(),
+      thumbnail: /^https:/.test(item.thumbnail || '') ? item.thumbnail : null,
+      sourceUrl: /^https?:/.test(item.sourceUrl || '') ? item.sourceUrl : null,
+      savedAt: Date.now(),
+    });
+    saveLibrary();
+  }
+  return libraryView();
+});
+ipcMain.handle('library:remove', (_e, id) => {
+  library = library.filter((it) => it.id !== id);
+  saveLibrary();
+  return libraryView();
+});
+ipcMain.handle('link:open', (_e, url) => { if (/^https?:\/\//.test(url)) shell.openExternal(url); });
 ipcMain.handle('shell:showItem', (_e, p) => {
   if (!p || !fs.existsSync(p)) return 'Fichier introuvable : il a peut-être été déplacé ou supprimé.';
   shell.showItemInFolder(p);
@@ -404,6 +592,17 @@ ipcMain.handle('ytdlp:update', async () => {
 });
 
 app.whenReady().then(() => {
+  protocol.handle('kfile', (req) => {
+    let p;
+    try {
+      p = Buffer.from(new URL(req.url).pathname.slice(1), 'base64url').toString();
+    } catch {
+      return new Response('', { status: 400 });
+    }
+    if (!knownFiles.has(path.resolve(p)) || !fs.existsSync(p)) return new Response('', { status: 404 });
+    // Les en-têtes (Range) sont transmis pour pouvoir avancer dans une vidéo
+    return net.fetch(pathToFileURL(p).toString(), { headers: req.headers, bypassCustomProtocolHandlers: true });
+  });
   createWindow();
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
