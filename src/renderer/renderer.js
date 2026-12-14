@@ -14,7 +14,7 @@
   function toast(message, type = 'info') {
     const el = document.createElement('div');
     el.className = `toast ${type}`;
-    el.innerHTML = icon(type === 'err' ? 'alert' : type === 'ok' ? 'check' : 'spark', 'ic sm');
+    el.innerHTML = icon(type === 'err' ? 'alert' : type === 'ok' ? 'check' : 'check', 'ic sm');
     el.append(message);
     $('#toasts').append(el);
     setTimeout(() => {
@@ -85,7 +85,7 @@
     { re: /threads\.(net|com)/i, name: 'Threads', color: '#e7e9ea' },
     { re: /bilibili\.com/i, name: 'Bilibili', color: '#00a1d6' },
   ];
-  const DEFAULT_HINT = 'Astuce : colle un lien n’importe où dans la fenêtre, il atterrit ici.';
+  const DEFAULT_HINT = 'Un lien collé n’importe où dans la fenêtre arrive ici';
 
   const urlInput = $('#url');
   let dlFormat = 'mp4';
@@ -127,9 +127,9 @@
     }
 
     const hint = $('#composer-hint');
-    if (urls.length > 1) hint.innerHTML = `<b>${urls.length} liens</b> seront téléchargés en ${dlFormat.toUpperCase()}.`;
-    else if (urls.some(isTikTok) && isVideo) hint.innerHTML = $('#dl-nowm').checked ? '<b>TikTok</b> : la version sans filigrane sera choisie si elle existe.' : '<b>TikTok</b> : filigrane conservé (option désactivée).';
-    else if (urls.length) hint.innerHTML = `Prêt : <b>Entrée</b> pour lancer le téléchargement en ${dlFormat.toUpperCase()}.`;
+    if (urls.length > 1) hint.innerHTML = `<b>${urls.length} liens</b>, enregistrés en .${dlFormat}`;
+    else if (urls.some(isTikTok) && isVideo) hint.innerHTML = $('#dl-nowm').checked ? '<b>TikTok</b>, version sans filigrane si elle existe' : '<b>TikTok</b>, filigrane conservé';
+    else if (urls.length) hint.innerHTML = `<b>Entrée</b> pour enregistrer en .${dlFormat}`;
     else hint.textContent = DEFAULT_HINT;
   }
 
@@ -140,7 +140,7 @@
   $('#paste').addEventListener('click', async () => {
     const text = (await k.readClipboard()).trim();
     if (!parseUrls(text).length) {
-      toast('Le presse-papiers ne contient pas de lien.', 'err');
+      toast('Aucun lien dans le presse-papiers', 'err');
       return;
     }
     urlInput.value = text;
@@ -157,7 +157,7 @@
       void c.offsetWidth;
       c.classList.add('shake');
       urlInput.focus();
-      toast(urlInput.value.trim() ? 'Ce texte ne ressemble pas à un lien.' : 'Colle d’abord un lien.', 'err');
+      toast(urlInput.value.trim() ? 'Ce texte n’est pas un lien' : 'Colle d’abord un lien', 'err');
       return;
     }
     for (const url of urls) {
@@ -202,10 +202,9 @@
     $('#cv-width').placeholder = ANIMATED_OUT.includes(cvFormat) ? '480' : 'Originale';
 
     const n = files.length;
-    const fmt = cvFormat.toUpperCase();
     $('#convert-btn').disabled = n === 0;
-    $('#convert-label').textContent = n > 1 ? `Convertir ${n} fichiers en ${fmt}` : `Convertir en ${fmt}`;
-    $('#convert-hint').textContent = n ? `${n} fichier${n > 1 ? 's' : ''} prêt${n > 1 ? 's' : ''}.` : 'Ajoute au moins un fichier pour commencer.';
+    $('#convert-label').textContent = n > 1 ? `Convertir ${n} fichiers en .${cvFormat}` : `Convertir en .${cvFormat}`;
+    $('#convert-hint').textContent = n ? `${n} fichier${n > 1 ? 's' : ''} prêt${n > 1 ? 's' : ''}` : 'Aucun fichier pour l’instant';
   }
 
   function addFiles(paths) {
@@ -227,7 +226,7 @@
       li.className = 'file-row';
       li.dataset.path = p;
       const name = p.split(/[\\/]/).pop();
-      const ext = name.includes('.') ? name.split('.').pop().toUpperCase() : '';
+      const ext = name.includes('.') ? '.' + name.split('.').pop().toLowerCase() : '';
       li.innerHTML = `${icon('file', 'ic sm')}<span class="name"></span><span class="ext"></span><button class="icon-btn" title="Retirer">${icon('x', 'ic sm')}</button>`;
       $('.name', li).textContent = name;
       $('.name', li).title = p;
@@ -263,7 +262,7 @@
         mute: $('#cv-mute').checked,
       });
     }
-    toast(`${files.length > 1 ? `${files.length} conversions lancées` : 'Conversion lancée'} en ${cvFormat.toUpperCase()}.`);
+    toast(`${files.length > 1 ? `${files.length} conversions lancées` : 'Conversion lancée'} en .${cvFormat}`);
     files = [];
     renderFiles();
   });
@@ -313,7 +312,7 @@
   const jobState = new Map();
   const ACTIVE = ['preparing', 'running', 'processing'];
   const FINISHED = ['done', 'error', 'cancelled'];
-  const FORMAT_ICON = { mp4: 'film', mov: 'film', webm: 'film', mkv: 'film', avi: 'film', gif: 'spark', webp: 'spark', jpg: 'image', png: 'image' };
+  const FORMAT_ICON = { mp4: 'film', mov: 'film', webm: 'film', mkv: 'film', avi: 'film', gif: 'image', webp: 'image', jpg: 'image', png: 'image' };
   const STATUS_TEXT = { preparing: 'Préparation…', running: 'En cours…', processing: 'Finalisation…', done: 'Terminé', error: 'Échec', cancelled: 'Annulé' };
 
   function createJobEl(id) {
@@ -342,7 +341,7 @@
     const shortTitle = s.kind === 'download' && s.title === s.source?.url ? s.title.replace(/^https?:\/\/(www\.)?/, '') : s.title;
     $('.job-title', el).textContent = shortTitle || '';
     $('.job-title', el).title = s.title || '';
-    $('.badge', el).textContent = fmt.toUpperCase();
+    $('.badge', el).textContent = fmt ? `.${fmt}` : '';
 
     const thumb = $('.thumb', el);
     if (s.thumbnail && thumb.dataset.src !== s.thumbnail) {
@@ -367,7 +366,7 @@
       if (s.speed && !/N\/A|Unknown/.test(s.speed)) parts.push(s.speed.replace('MiB', ' Mo').replace('KiB', ' Ko'));
       if (s.eta && !/N\/A|Unknown/.test(s.eta)) parts.push(`reste ${s.eta}`);
       meta = parts.join(' · ');
-    } else if (s.status === 'done' && s.file) meta = s.file.split(/[\\/]/).pop();
+    }
     $('.meta-text', el).textContent = meta;
     $('.meta-text', el).title = s.file || '';
 
@@ -418,7 +417,7 @@
     const prev = jobState.get(data.id);
     jobState.set(data.id, { ...(prev || {}), ...data });
     renderJob(data.id);
-    if (data.status === 'done' && prev?.status !== 'done') toast(`${prev?.kind === 'convert' ? 'Conversion' : 'Téléchargement'} terminé.`, 'ok');
+    if (data.status === 'done' && prev?.status !== 'done') toast(`${prev?.kind === 'convert' ? 'Conversion' : 'Téléchargement'} terminé`, 'ok');
   });
 
   $('#clear-done').addEventListener('click', () => {
@@ -472,7 +471,7 @@
       $('#ytdlp-version').textContent = `Version ${r.version} · à jour`;
       $('#engine-sub').textContent = `yt-dlp ${r.version}`;
       $('#engine').classList.remove('bad');
-      toast('Moteur à jour.', 'ok');
+      toast('Moteur à jour', 'ok');
     } else toast(`Mise à jour impossible : ${r.error}`, 'err');
   });
 
@@ -490,14 +489,14 @@
     if (!dir) return;
     await k.setSettings({ outputDir: dir });
     await loadSettings();
-    toast('Dossier mis à jour.', 'ok');
+    toast('Dossier mis à jour', 'ok');
   });
   $('#open-out').addEventListener('click', () => run(k.openOutput()));
   $('#open-out-2').addEventListener('click', () => run(k.openOutput()));
   $('#set-next').addEventListener('change', (e) => k.setSettings({ convertNextToSource: e.target.checked }));
   $('#set-cookies').addEventListener('change', (e) => {
     k.setSettings({ cookiesBrowser: e.target.value });
-    if (e.target.value) toast(`Cookies de ${e.target.selectedOptions[0].textContent} utilisés pour les prochains téléchargements.`);
+    if (e.target.value) toast(`Cookies de ${e.target.selectedOptions[0].textContent} utilisés pour les prochains téléchargements`);
   });
 
   /* ---------- Démarrage ---------- */

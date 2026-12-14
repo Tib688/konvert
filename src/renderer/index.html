@@ -9,9 +9,6 @@
 <body>
   <!-- Bibliothèque d'icônes (traits 1.75, style cohérent) -->
   <svg class="sprite" aria-hidden="true">
-    <defs>
-      <linearGradient id="brand" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8b6cff"/><stop offset="1" stop-color="#ff5d95"/></linearGradient>
-    </defs>
     <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3.5v12m0 0-4.5-4.5M12 15.5l4.5-4.5M4.5 20h15"/></symbol>
     <symbol id="i-convert" viewBox="0 0 24 24"><path d="M4 8.5h14.5L15 5M20 15.5H5.5L9 19"/></symbol>
     <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 7h10m4 0h2M4 17h4m4 0h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></symbol>
@@ -41,26 +38,25 @@
     <aside class="sidebar">
       <div class="brand">
         <svg class="brand-mark" viewBox="0 0 512 512" aria-hidden="true">
-          <rect x="16" y="16" width="480" height="480" rx="120" fill="url(#brand)"/>
-          <path d="M126.1 181 A150 150 0 0 1 385.9 181M385.9 331 A150 150 0 0 1 126.1 331" fill="none" stroke="#fff" stroke-width="38"/>
-          <path d="M411.9 226 417.1 163 354.7 199zM100.1 286 94.9 349 157.3 313zM226 192v128l104-64z" fill="#fff"/>
+          <path d="M126.1 181 A150 150 0 0 1 385.9 181M385.9 331 A150 150 0 0 1 126.1 331" fill="none" stroke="currentColor" stroke-width="40"/>
+          <path d="M411.9 226 417.1 163 354.7 199zM100.1 286 94.9 349 157.3 313zM226 192v128l104-64z" fill="currentColor"/>
         </svg>
         <div>
           <div class="brand-name">Konvert</div>
-          <div class="brand-sub">Gratuit · sans pub</div>
+          <div class="brand-sub">Gratuit, sans pub</div>
         </div>
       </div>
 
       <nav class="nav" aria-label="Sections">
         <span class="nav-indicator" aria-hidden="true"></span>
         <button class="nav-item" data-view="download" aria-current="page">
-          <svg class="ic"><use href="#i-download"/></svg><span>Télécharger</span><kbd>⌘1</kbd>
+          <svg class="ic"><use href="#i-download"/></svg><span>Télécharger</span><kbd class="keycap">⌘1</kbd>
         </button>
         <button class="nav-item" data-view="convert">
-          <svg class="ic"><use href="#i-convert"/></svg><span>Convertir</span><kbd>⌘2</kbd>
+          <svg class="ic"><use href="#i-convert"/></svg><span>Convertir</span><kbd class="keycap">⌘2</kbd>
         </button>
         <button class="nav-item" data-view="settings">
-          <svg class="ic"><use href="#i-settings"/></svg><span>Réglages</span><kbd>⌘3</kbd>
+          <svg class="ic"><use href="#i-settings"/></svg><span>Réglages</span><kbd class="keycap">⌘3</kbd>
         </button>
       </nav>
 
@@ -69,7 +65,7 @@
           <span class="engine-dot"></span>
           <div>
             <div class="engine-title" id="engine-title">Moteur prêt</div>
-            <div class="engine-sub" id="engine-sub">yt-dlp · ffmpeg</div>
+            <div class="engine-sub mono" id="engine-sub">yt-dlp · ffmpeg</div>
           </div>
         </div>
         <div class="privacy"><svg class="ic sm"><use href="#i-shield"/></svg>Tout reste sur ton ordinateur</div>
@@ -81,7 +77,7 @@
       <div id="setup-banner" class="banner" hidden>
         <div class="banner-row">
           <span>Installation du moteur de téléchargement…</span>
-          <span class="num" id="setup-pct">0 %</span>
+          <span class="mono" id="setup-pct">0 %</span>
         </div>
         <div class="bar"><i id="setup-bar"></i></div>
       </div>
@@ -89,15 +85,14 @@
       <!-- Télécharger -->
       <section class="view" id="view-download" data-view="download">
         <header class="view-head">
-          <p class="eyebrow">Télécharger</p>
-          <h1>Colle un lien, récupère le fichier.</h1>
-          <p class="lede">YouTube, TikTok, X, Instagram, Facebook, Reddit, Vimeo, SoundCloud, Twitch et plus de 1 000 sites.</p>
+          <h1>Enregistrer une vidéo depuis un lien</h1>
+          <p class="lede">YouTube, TikTok, X, Instagram, Facebook, Reddit, Vimeo, SoundCloud, Twitch et plus de 1 000 autres sites</p>
         </header>
 
         <div class="composer" id="composer">
           <div class="composer-row">
             <svg class="ic composer-icon"><use href="#i-link"/></svg>
-            <input id="url" type="text" spellcheck="false" autocomplete="off" placeholder="https://…  (plusieurs liens acceptés)" aria-label="Lien de la vidéo" />
+            <input id="url" type="text" spellcheck="false" autocomplete="off" placeholder="Colle un ou plusieurs liens" aria-label="Lien de la vidéo" />
             <span id="platform-badge" class="platform" hidden></span>
             <button id="paste" class="btn ghost sm" type="button" title="Coller depuis le presse-papiers">
               <svg class="ic sm"><use href="#i-clipboard"/></svg>Coller
@@ -106,32 +101,30 @@
               <svg class="ic"><use href="#i-download"/></svg>Télécharger
             </button>
           </div>
-          <div class="composer-foot" id="composer-hint">Astuce : colle un lien n’importe où dans la fenêtre, il atterrit ici.</div>
+          <div class="composer-foot" id="composer-hint">Un lien collé n’importe où dans la fenêtre arrive ici</div>
         </div>
 
         <h2 class="section-title">Format</h2>
-        <div class="format-grid" id="dl-format" role="radiogroup" aria-label="Format">
-          <button class="format-card" role="radio" data-v="mp4" aria-checked="true">
-            <svg class="ic"><use href="#i-film"/></svg><b>MP4</b><span>Vidéo · jusqu’à 4K</span>
-          </button>
-          <button class="format-card" role="radio" data-v="mp3" aria-checked="false">
-            <svg class="ic"><use href="#i-music"/></svg><b>MP3</b><span>Audio universel</span>
-          </button>
-          <button class="format-card" role="radio" data-v="m4a" aria-checked="false">
-            <svg class="ic"><use href="#i-music"/></svg><b>M4A</b><span>Audio AAC</span>
-          </button>
-          <button class="format-card" role="radio" data-v="wav" aria-checked="false">
-            <svg class="ic"><use href="#i-music"/></svg><b>WAV</b><span>Non compressé</span>
-          </button>
-          <button class="format-card" role="radio" data-v="flac" aria-checked="false">
-            <svg class="ic"><use href="#i-music"/></svg><b>FLAC</b><span>Sans perte</span>
-          </button>
+        <div class="format-row" id="dl-format" role="radiogroup" aria-label="Format">
+          <div class="seg seg-video">
+            <span class="seg-label">Vidéo</span>
+            <button class="format-card" role="radio" data-v="mp4" aria-checked="true"><span class="ext">.mp4</span><span class="fdesc">Image et son, jusqu’en 4K</span></button>
+          </div>
+          <div class="seg seg-audio">
+            <span class="seg-label">Audio seul</span>
+            <div class="seg-options">
+              <button class="format-card" role="radio" data-v="mp3" aria-checked="false"><span class="ext">.mp3</span><span class="fdesc">Partout</span></button>
+              <button class="format-card" role="radio" data-v="m4a" aria-checked="false"><span class="ext">.m4a</span><span class="fdesc">AAC</span></button>
+              <button class="format-card" role="radio" data-v="wav" aria-checked="false"><span class="ext">.wav</span><span class="fdesc">Brut</span></button>
+              <button class="format-card" role="radio" data-v="flac" aria-checked="false"><span class="ext">.flac</span><span class="fdesc">Sans perte</span></button>
+            </div>
+          </div>
         </div>
 
         <h2 class="section-title">Options</h2>
         <div class="panel-card rows">
           <div class="row" id="video-quality-row">
-            <div class="row-text"><b>Qualité vidéo</b><span>La meilleure disponible si celle choisie n’existe pas.</span></div>
+            <div class="row-text"><b>Qualité vidéo</b><span>La meilleure disponible si celle-ci n’existe pas</span></div>
             <div class="select"><select id="dl-quality">
               <option value="best">Meilleure</option>
               <option value="2160">4K · 2160p</option>
@@ -143,7 +136,7 @@
             </select><svg class="ic sm"><use href="#i-chevron"/></svg></div>
           </div>
           <div class="row" id="audio-quality-row" hidden>
-            <div class="row-text"><b>Qualité audio</b><span>320 kbps pour la musique, 128 kbps pour la voix.</span></div>
+            <div class="row-text"><b>Qualité audio</b><span>320 kbps pour la musique, 128 kbps pour la voix</span></div>
             <div class="select"><select id="dl-audio-quality">
               <option value="320K">320 kbps</option>
               <option value="256K">256 kbps</option>
@@ -152,19 +145,19 @@
             </select><svg class="ic sm"><use href="#i-chevron"/></svg></div>
           </div>
           <label class="row" id="nowm-row">
-            <div class="row-text"><b>Sans filigrane</b><span>Pour les liens TikTok, quand la plateforme le propose.</span></div>
+            <div class="row-text"><b>Sans filigrane</b><span>Pour les liens TikTok, quand la plateforme le propose</span></div>
             <input type="checkbox" class="switch" id="dl-nowm" checked />
           </label>
           <label class="row" id="compat-row">
-            <div class="row-text"><b>Compatibilité maximale</b><span>H.264 : lisible sur iPhone, QuickTime et Windows.</span></div>
+            <div class="row-text"><b>Compatibilité maximale</b><span>H.264, lisible sur iPhone, QuickTime et Windows</span></div>
             <input type="checkbox" class="switch" id="dl-compat" checked />
           </label>
           <label class="row">
-            <div class="row-text"><b>Titre et miniature</b><span>Intégrés au fichier.</span></div>
+            <div class="row-text"><b>Titre et miniature</b><span>Ajoutés dans le fichier</span></div>
             <input type="checkbox" class="switch" id="dl-meta" checked />
           </label>
           <label class="row">
-            <div class="row-text"><b>Playlist entière</b><span>Télécharge toutes les vidéos si le lien est une playlist.</span></div>
+            <div class="row-text"><b>Playlist entière</b><span>Toutes les vidéos si le lien est une playlist</span></div>
             <input type="checkbox" class="switch" id="dl-playlist" />
           </label>
         </div>
@@ -173,34 +166,33 @@
       <!-- Convertir -->
       <section class="view" id="view-convert" data-view="convert" hidden>
         <header class="view-head">
-          <p class="eyebrow">Convertir</p>
-          <h1>Transforme tes fichiers en un geste.</h1>
-          <p class="lede">Vidéo en GIF, en MP3, en WEBM… La conversion se fait sur ton ordinateur, rien n’est envoyé.</p>
+          <h1>Changer le format d’un fichier</h1>
+          <p class="lede">Une vidéo en GIF, un clip en MP3, un MOV en MP4. Tout se fait sur cet ordinateur, aucun fichier n’est envoyé.</p>
         </header>
 
         <button id="dropzone" class="dropzone" type="button">
           <span class="drop-icon"><svg class="ic lg"><use href="#i-upload"/></svg></span>
-          <span class="drop-text"><b>Dépose tes vidéos ou audios ici</b><span>ou clique pour les choisir · MP4, MOV, MKV, WEBM, MP3, WAV…</span></span>
+          <span class="drop-text"><b>Dépose des vidéos ou des sons</b><span>ou clique pour les choisir</span></span>
         </button>
         <ul id="file-list" class="file-list"></ul>
 
         <h2 class="section-title">Convertir en</h2>
         <div class="format-groups" id="cv-format">
           <div class="fgroup">
-            <div class="fgroup-head"><svg class="ic sm"><use href="#i-spark"/></svg>Animé</div>
-            <div class="chips"><button data-v="gif" aria-pressed="true">GIF</button><button data-v="webp" aria-pressed="false">WEBP</button></div>
+            <div class="fgroup-head">Animé</div>
+            <div class="chips"><button data-v="gif" aria-pressed="true">.gif</button><button data-v="webp" aria-pressed="false">.webp</button></div>
           </div>
           <div class="fgroup">
-            <div class="fgroup-head"><svg class="ic sm"><use href="#i-film"/></svg>Vidéo</div>
-            <div class="chips"><button data-v="mp4" aria-pressed="false">MP4</button><button data-v="mov" aria-pressed="false">MOV</button><button data-v="webm" aria-pressed="false">WEBM</button><button data-v="mkv" aria-pressed="false">MKV</button><button data-v="avi" aria-pressed="false">AVI</button></div>
+            <div class="fgroup-head">Vidéo</div>
+            <div class="chips"><button data-v="mp4" aria-pressed="false">.mp4</button><button data-v="mov" aria-pressed="false">.mov</button><button data-v="webm" aria-pressed="false">.webm</button><button data-v="mkv" aria-pressed="false">.mkv</button><button data-v="avi" aria-pressed="false">.avi</button></div>
           </div>
           <div class="fgroup">
-            <div class="fgroup-head"><svg class="ic sm"><use href="#i-music"/></svg>Audio</div>
-            <div class="chips"><button data-v="mp3" aria-pressed="false">MP3</button><button data-v="m4a" aria-pressed="false">M4A</button><button data-v="wav" aria-pressed="false">WAV</button><button data-v="flac" aria-pressed="false">FLAC</button><button data-v="ogg" aria-pressed="false">OGG</button><button data-v="opus" aria-pressed="false">OPUS</button></div>
+            <div class="fgroup-head">Audio</div>
+            <div class="chips"><button data-v="mp3" aria-pressed="false">.mp3</button><button data-v="m4a" aria-pressed="false">.m4a</button><button data-v="wav" aria-pressed="false">.wav</button><button data-v="flac" aria-pressed="false">.flac</button><button data-v="ogg" aria-pressed="false">.ogg</button><button data-v="opus" aria-pressed="false">.opus</button></div>
           </div>
           <div class="fgroup">
-            <div class="fgroup-head"><svg class="ic sm"><use href="#i-image"/></svg>Image</div>
-            <div class="chips"><button data-v="jpg" aria-pressed="false">JPG</button><button data-v="png" aria-pressed="false">PNG</button></div>
+            <div class="fgroup-head">Image</div>
+            <div class="chips"><button data-v="jpg" aria-pressed="false">.jpg</button><button data-v="png" aria-pressed="false">.png</button></div>
           </div>
         </div>
 
@@ -237,7 +229,7 @@
         </div>
 
         <div class="action-bar">
-          <span class="action-hint" id="convert-hint">Ajoute au moins un fichier pour commencer.</span>
+          <span class="action-hint" id="convert-hint">Aucun fichier pour l’instant</span>
           <button id="convert-btn" class="btn primary" type="button" disabled>
             <svg class="ic"><use href="#i-convert"/></svg><span id="convert-label">Convertir</span>
           </button>
@@ -247,8 +239,7 @@
       <!-- Réglages -->
       <section class="view" id="view-settings" data-view="settings" hidden>
         <header class="view-head">
-          <p class="eyebrow">Réglages</p>
-          <h1>Préférences</h1>
+          <h1>Réglages</h1>
         </header>
 
         <h2 class="section-title">Fichiers</h2>
@@ -261,7 +252,7 @@
             </div>
           </div>
           <label class="row">
-            <div class="row-text"><b>Conversions à côté de l’original</b><span>Sinon, elles vont dans le dossier des téléchargements.</span></div>
+            <div class="row-text"><b>Conversions à côté de l’original</b><span>Sinon dans le dossier des téléchargements</span></div>
             <input type="checkbox" class="switch" id="set-next" />
           </label>
         </div>
@@ -269,7 +260,7 @@
         <h2 class="section-title">Comptes</h2>
         <div class="panel-card rows">
           <div class="row">
-            <div class="row-text"><b>Cookies du navigateur</b><span>Pour Instagram, les vidéos privées ou avec limite d’âge. Tu dois être connecté au site dans ce navigateur.</span></div>
+            <div class="row-text"><b>Cookies du navigateur</b><span>Pour Instagram, les vidéos privées ou avec limite d’âge. Il faut être connecté au site dans ce navigateur.</span></div>
             <div class="select"><select id="set-cookies">
               <option value="">Désactivé</option>
               <option value="chrome">Chrome</option>
@@ -297,14 +288,14 @@
     <!-- Activité -->
     <aside class="activity">
       <div class="activity-head">
-        <h2>Activité <span class="count num" id="count" hidden>0</span></h2>
+        <h2>Activité <span class="count mono" id="count" hidden>0</span></h2>
         <button class="btn ghost xs" id="clear-done" type="button" disabled>Effacer</button>
       </div>
       <ul id="jobs" class="jobs"></ul>
       <div class="empty" id="empty">
-        <span class="empty-icon"><svg class="ic lg"><use href="#i-inbox"/></svg></span>
-        <b>Rien pour l’instant</b>
-        <span>Tes téléchargements et conversions apparaîtront ici.</span>
+        <span class="empty-icon"><svg class="ic"><use href="#i-inbox"/></svg></span>
+        <b>Aucune tâche</b>
+        <span>Les téléchargements et conversions s’affichent ici</span>
       </div>
       <button class="btn ghost activity-foot" id="open-out-2" type="button"><svg class="ic sm"><use href="#i-folder"/></svg>Ouvrir le dossier</button>
     </aside>
