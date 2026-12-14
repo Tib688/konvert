@@ -32,6 +32,7 @@
     <symbol id="i-pencil" viewBox="0 0 24 24"><path d="M15.5 5.5l3 3M4.5 19.5l1-4L16 5a2.1 2.1 0 0 1 3 3L8.5 18.5z"/></symbol>
     <symbol id="i-bookmark" viewBox="0 0 24 24"><path d="M6.5 4.5h11v15L12 15.5l-5.5 4z"/></symbol>
     <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.5"/><path d="M5 19.5c1.2-3.3 3.8-5 7-5s5.8 1.7 7 5"/></symbol>
+    <symbol id="i-grid" viewBox="0 0 24 24"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></symbol>
     <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="9" r="3"/><path d="M3.5 19c1-2.8 3-4.3 5.5-4.3s4.5 1.5 5.5 4.3"/><path d="M15.5 6.3a3 3 0 0 1 0 5.4M17.5 14.9c1.4.6 2.4 1.9 3 4.1"/></symbol>
     <symbol id="i-send" viewBox="0 0 24 24"><path d="M20.5 3.5 10 14M20.5 3.5l-6.5 17-4-6.5-6.5-4z"/></symbol>
     <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 12.5h9l1-12.5"/></symbol>
@@ -57,28 +58,21 @@
 
       <nav class="nav" aria-label="Sections">
         <span class="nav-indicator" aria-hidden="true"></span>
-        <button class="nav-item" data-view="download" aria-current="page">
-          <svg class="ic"><use href="#i-download"/></svg><span>Télécharger</span><kbd class="keycap">⌘1</kbd>
+        <button class="nav-item" data-view="download" data-c="download" aria-current="page">
+          <span class="nav-ic"><svg class="ic"><use href="#i-download"/></svg></span><span>Télécharger</span>
         </button>
-        <button class="nav-item" data-view="convert">
-          <svg class="ic"><use href="#i-convert"/></svg><span>Convertir</span><kbd class="keycap">⌘2</kbd>
+        <button class="nav-item" data-view="convert" data-c="convert">
+          <span class="nav-ic"><svg class="ic"><use href="#i-convert"/></svg></span><span>Convertir</span>
         </button>
-        <button class="nav-item" data-view="profile">
-          <svg class="ic"><use href="#i-user"/></svg><span>Profil <em class="beta">bêta</em></span><kbd class="keycap">⌘3</kbd>
+        <button class="nav-item" data-view="profile" data-c="profile">
+          <span class="nav-ic"><svg class="ic"><use href="#i-user"/></svg></span><span>Profil <em class="beta">bêta</em></span>
         </button>
-        <button class="nav-item" data-view="settings">
-          <svg class="ic"><use href="#i-settings"/></svg><span>Réglages</span><kbd class="keycap">⌘4</kbd>
+        <button class="nav-item" data-view="settings" data-c="settings">
+          <span class="nav-ic"><svg class="ic"><use href="#i-settings"/></svg></span><span>Réglages</span>
         </button>
       </nav>
 
       <div class="sidebar-foot">
-        <div class="engine" id="engine">
-          <span class="engine-dot"></span>
-          <div>
-            <div class="engine-title" id="engine-title">Moteur prêt</div>
-            <div class="engine-sub mono" id="engine-sub">yt-dlp · ffmpeg</div>
-          </div>
-        </div>
         <div class="privacy"><svg class="ic sm"><use href="#i-shield"/></svg>Tout reste sur ton ordinateur</div>
       </div>
     </aside>
@@ -87,7 +81,7 @@
     <main class="content">
       <div id="setup-banner" class="banner" hidden>
         <div class="banner-row">
-          <span>Installation du moteur de téléchargement…</span>
+          <span>Préparation de Konvert…</span>
           <span class="mono" id="setup-pct">0 %</span>
         </div>
         <div class="bar"><i id="setup-bar"></i></div>
@@ -122,11 +116,11 @@
 
         <h2 class="section-title">Format</h2>
         <div class="format-row" id="dl-format" role="radiogroup" aria-label="Format">
-          <div class="seg seg-video">
+          <div class="seg seg-video" data-kind="video">
             <span class="seg-label">Vidéo</span>
             <button class="format-card" role="radio" data-v="mp4" aria-checked="true"><span class="ext">.mp4</span><span class="fdesc">Image et son, jusqu’en 4K</span></button>
           </div>
-          <div class="seg seg-audio">
+          <div class="seg seg-audio" data-kind="audio">
             <span class="seg-label">Audio seul</span>
             <div class="seg-options">
               <button class="format-card" role="radio" data-v="mp3" aria-checked="false"><span class="ext">.mp3</span><span class="fdesc">Partout</span></button>
@@ -156,7 +150,7 @@
             </select><svg class="ic sm"><use href="#i-chevron"/></svg></div>
           </div>
           <div class="row" id="audio-quality-row" hidden>
-            <div class="row-text"><b>Qualité audio</b><span>320 kbps pour la musique, 128 kbps pour la voix</span></div>
+            <div class="row-text"><b>Qualité audio</b><span id="aq-hint">320 kbps, c’est le maximum du MP3. Pour plus, choisis .flac ou .wav</span></div>
             <div class="select"><select id="dl-audio-quality">
               <option value="320K">320 kbps</option>
               <option value="256K">256 kbps</option>
@@ -206,19 +200,19 @@
 
         <h2 class="section-title">Convertir en</h2>
         <div class="format-groups" id="cv-format">
-          <div class="fgroup">
+          <div class="fgroup" data-kind="image">
             <div class="fgroup-head">Animé</div>
             <div class="chips"><button data-v="gif" aria-pressed="true">.gif</button><button data-v="webp" aria-pressed="false">.webp</button></div>
           </div>
-          <div class="fgroup">
+          <div class="fgroup" data-kind="video">
             <div class="fgroup-head">Vidéo</div>
             <div class="chips"><button data-v="mp4" aria-pressed="false">.mp4</button><button data-v="mov" aria-pressed="false">.mov</button><button data-v="webm" aria-pressed="false">.webm</button><button data-v="mkv" aria-pressed="false">.mkv</button><button data-v="avi" aria-pressed="false">.avi</button></div>
           </div>
-          <div class="fgroup">
+          <div class="fgroup" data-kind="audio">
             <div class="fgroup-head">Audio</div>
             <div class="chips"><button data-v="mp3" aria-pressed="false">.mp3</button><button data-v="m4a" aria-pressed="false">.m4a</button><button data-v="wav" aria-pressed="false">.wav</button><button data-v="flac" aria-pressed="false">.flac</button><button data-v="ogg" aria-pressed="false">.ogg</button><button data-v="opus" aria-pressed="false">.opus</button></div>
           </div>
-          <div class="fgroup">
+          <div class="fgroup" data-kind="image">
             <div class="fgroup-head">Image</div>
             <div class="chips"><button data-v="jpg" aria-pressed="false">.jpg</button><button data-v="png" aria-pressed="false">.png</button></div>
           </div>
@@ -268,28 +262,39 @@
         </div>
       </section>
 
-      <!-- Profil (bêta) -->
+      <!-- Profil -->
       <section class="view" id="view-profile" data-view="profile" hidden>
-        <header class="view-head profile-head">
-          <span class="avatar" id="avatar" aria-hidden="true"></span>
-          <div class="profile-id">
-            <input id="profile-name" type="text" spellcheck="false" maxlength="40" placeholder="Ton pseudo" aria-label="Pseudo" />
-            <p class="lede">Profil en bêta. Tout reste sur cet ordinateur.</p>
+        <header class="profile-card">
+          <div class="avatar xl" id="avatar"></div>
+          <div class="profile-main">
+            <h1 class="profile-name" id="p-name"></h1>
+            <div class="profile-handle" id="p-handle"></div>
+            <div class="stats">
+              <div class="stat"><b class="num" id="st-all">0</b><span>Fichiers</span></div>
+              <div class="stat" data-kind="video"><b class="num" id="st-video">0</b><span>Vidéos</span></div>
+              <div class="stat" data-kind="audio"><b class="num" id="st-audio">0</b><span>Sons</span></div>
+              <div class="stat" data-kind="image"><b class="num" id="st-image">0</b><span>Images</span></div>
+            </div>
+            <p class="profile-bio" id="p-bio"></p>
+            <div class="profile-actions">
+              <button class="btn ghost sm" id="edit-profile" type="button"><svg class="ic sm"><use href="#i-pencil"/></svg>Modifier le profil</button>
+              <button class="btn ghost sm" type="button" disabled title="Bientôt"><svg class="ic sm"><use href="#i-users"/></svg>Amis · bientôt</button>
+            </div>
           </div>
         </header>
 
-        <h2 class="section-title">Bibliothèque <span class="mono count" id="lib-count"></span></h2>
+        <div class="tabs" id="lib-tabs" role="tablist">
+          <span class="tab-indicator" aria-hidden="true"></span>
+          <button class="tab" role="tab" data-f="all" aria-selected="true"><svg class="ic sm"><use href="#i-grid"/></svg>Tout</button>
+          <button class="tab" role="tab" data-f="video" aria-selected="false"><svg class="ic sm"><use href="#i-play"/></svg>Vidéos</button>
+          <button class="tab" role="tab" data-f="audio" aria-selected="false"><svg class="ic sm"><use href="#i-music"/></svg>Sons</button>
+          <button class="tab" role="tab" data-f="image" aria-selected="false"><svg class="ic sm"><use href="#i-image"/></svg>Images</button>
+        </div>
         <ul class="library" id="library"></ul>
         <div class="lib-empty" id="lib-empty">
-          <svg class="ic"><use href="#i-bookmark"/></svg>
-          <span>Garde tes fichiers préférés ici avec l’icône signet, dans Activité ou dans l’aperçu</span>
-        </div>
-
-        <h2 class="section-title">Amis et transferts</h2>
-        <div class="panel-card soon">
-          <div class="soon-icons"><svg class="ic"><use href="#i-users"/></svg><svg class="ic"><use href="#i-send"/></svg></div>
-          <div class="row-text"><b>Envoyer un fichier à un ami, directement depuis Konvert</b><span>Bientôt disponible</span></div>
-          <button class="btn ghost sm" type="button" disabled>Ajouter un ami</button>
+          <span class="lib-empty-icon"><svg class="ic lg"><use href="#i-bookmark"/></svg></span>
+          <b id="lib-empty-title">Rien d’enregistré pour l’instant</b>
+          <span>Appuie sur l’icône signet d’un fichier terminé pour le garder sur ton profil</span>
         </div>
       </section>
 
@@ -335,10 +340,10 @@
           </div>
         </div>
 
-        <h2 class="section-title">Moteur</h2>
+        <h2 class="section-title">Dépannage</h2>
         <div class="panel-card rows">
           <div class="row">
-            <div class="row-text"><b>yt-dlp</b><span id="ytdlp-version">Vérification…</span></div>
+            <div class="row-text"><b>Un site ne marche plus ?</b><span id="repair-hint">Konvert se met à jour tout seul chaque jour. Tu peux aussi forcer la mise à jour.</span></div>
             <button class="btn ghost sm" id="update-ytdlp" type="button"><svg class="ic sm"><use href="#i-retry"/></svg><span>Mettre à jour</span></button>
           </div>
         </div>
@@ -378,6 +383,39 @@
         </div>
       </div>
     </div>
+  </div>
+
+  <div class="modal" id="edit-modal" hidden>
+    <form class="modal-card" id="edit-form" role="dialog" aria-modal="true" aria-labelledby="edit-title">
+      <div class="modal-head">
+        <h2 id="edit-title">Modifier le profil</h2>
+        <button class="icon-btn" id="edit-close" type="button" title="Fermer"><svg class="ic"><use href="#i-x"/></svg></button>
+      </div>
+      <div class="edit-photo">
+        <div class="avatar lg" id="edit-avatar"></div>
+        <div class="edit-photo-actions">
+          <button class="btn ghost sm" id="photo-pick" type="button"><svg class="ic sm"><use href="#i-image"/></svg>Changer la photo</button>
+          <button class="btn ghost xs" id="photo-remove" type="button">Retirer</button>
+        </div>
+      </div>
+      <label class="edit-field">
+        <span>Nom</span>
+        <input id="e-name" type="text" maxlength="30" spellcheck="false" placeholder="Ton nom" />
+      </label>
+      <label class="edit-field">
+        <span>Nom d’utilisateur</span>
+        <div class="handle-input"><em>@</em><input id="e-handle" type="text" maxlength="24" spellcheck="false" placeholder="pseudo" /></div>
+        <small id="e-handle-hint">Lettres, chiffres, points et tirets bas</small>
+      </label>
+      <label class="edit-field">
+        <span>Bio <em class="num" id="e-bio-count">0/80</em></span>
+        <textarea id="e-bio" maxlength="80" rows="2" placeholder="Quelques mots sur toi"></textarea>
+      </label>
+      <div class="modal-foot">
+        <button class="btn ghost" id="edit-cancel" type="button">Annuler</button>
+        <button class="btn primary" id="edit-save" type="submit">Enregistrer</button>
+      </div>
+    </form>
   </div>
 
   <div class="toasts" id="toasts" aria-live="polite"></div>

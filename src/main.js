@@ -50,6 +50,9 @@ const DEFAULT_SETTINGS = {
   cookiesBrowser: '',
   lastYtdlpUpdate: 0,
   profileName: '',
+  profileHandle: '',
+  profileBio: '',
+  profileAvatar: '',
   notify: true,
 };
 
@@ -211,7 +214,7 @@ async function downloadYtDlp() {
   send('setup', { state: 'downloading', percent: 0 });
   fs.mkdirSync(BIN_DIR, { recursive: true });
   const res = await fetch(YTDLP_URL);
-  if (!res.ok) throw new Error(`Téléchargement de yt-dlp impossible (HTTP ${res.status})`);
+  if (!res.ok) throw new Error(`Préparation impossible (HTTP ${res.status}). Vérifie ta connexion internet.`);
   const total = Number(res.headers.get('content-length')) || 0;
   const tmp = YTDLP + '.part';
   const out = fs.createWriteStream(tmp);
@@ -480,6 +483,46 @@ ipcMain.handle('dialog:files', async () => {
   if (r.canceled) return [];
   r.filePaths.forEach(allowFile);
   return r.filePaths;
+});
+/* Profil : photo recadrée en carré 400×400 dans le dossier de l'app */
+function profileView() {
+  const a = settings.profileAvatar;
+  const ok = a && fs.existsSync(a);
+  if (ok) knownFiles.add(path.resolve(a));
+  return { name: settings.profileName, handle: settings.profileHandle, bio: settings.profileBio, avatar: ok ? fileUrl(a) : null };
+}
+ipcMain.handle('profile:get', () => profileView());
+ipcMain.handle('profile:save', (_e, p) => {
+  const clip = (v, n) => String(v || '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, n);
+  settings.profileName = clip(p.name, 30);
+  settings.profileHandle = clip(p.handle, 24).toLowerCase().replace(/[^a-z0-9._]/g, '');
+  settings.profileBio = clip(p.bio, 80);
+  if (p.avatar === null && settings.profileAvatar) {
+    fs.rm(settings.profileAvatar, { force: true }, () => {});
+    settings.profileAvatar = '';
+  } else if (typeof p.avatar === 'string' && pendingAvatars.has(p.avatar)) {
+    if (settings.profileAvatar && settings.profileAvatar !== p.avatar) fs.rm(settings.profileAvatar, { force: true }, () => {});
+    settings.profileAvatar = p.avatar;
+  }
+  saveSettings();
+  return profileView();
+});
+// Choix d'une photo : renvoie un aperçu, enregistré seulement avec « Enregistrer »
+const pendingAvatars = new Set();
+ipcMain.handle('profile:pickPhoto', async () => {
+  const r = await dialog.showOpenDialog(win, { properties: ['openFile'], filters: [{ name: 'Images', extensions: ['jpg', 'jpeg', 'png', 'webp', 'gif', 'heic', 'bmp', 'avif'] }] });
+  if (r.canceled || !r.filePaths[0]) return null;
+  const out = path.join(app.getPath('userData'), `avatar-${Date.now()}.jpg`);
+  const ok = await new Promise((resolve) => {
+    const p = spawn(FFMPEG, ['-y', '-hide_banner', '-loglevel', 'error', '-i', r.filePaths[0], '-frames:v', '1',
+      '-vf', "crop='min(iw,ih)':'min(iw,ih)',scale=400:400", '-q:v', '3', out]);
+    p.on('close', (c) => resolve(c === 0 && fs.existsSync(out)));
+    p.on('error', () => resolve(false));
+  });
+  if (!ok) return { error: 'Cette image ne peut pas être utilisée' };
+  pendingAvatars.add(out);
+  knownFiles.add(out);
+  return { path: out, url: fileUrl(out) };
 });
 ipcMain.handle('clipboard:read', () => clipboard.readText());
 

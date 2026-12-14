@@ -5,9 +5,15 @@
   const IS_MAC = k.platform === 'darwin';
 
   document.body.classList.add(`platform-${k.platform}`);
-  $$('.nav-item kbd').forEach((el) => (el.textContent = el.textContent.replace('⌘', IS_MAC ? '⌘' : 'Ctrl ')));
 
   const icon = (name, cls = 'ic') => `<svg class="${cls}"><use href="#i-${name}"/></svg>`;
+  // Famille d'un format, pour sa couleur : vidéo (bleu), son (rose), image (jaune)
+  const KINDS = {
+    video: ['mp4', 'mov', 'mkv', 'webm', 'avi', 'm4v'],
+    audio: ['mp3', 'm4a', 'wav', 'flac', 'ogg', 'opus', 'aac'],
+    image: ['gif', 'webp', 'jpg', 'jpeg', 'png'],
+  };
+  const kindOf = (fmt) => Object.keys(KINDS).find((kd) => KINDS[kd].includes(String(fmt || '').toLowerCase())) || '';
 
   /* ---------- Notifications ---------- */
 
@@ -366,6 +372,7 @@
     if (!el.querySelector('.job-title-input')) $('.job-title', el).textContent = s.status === 'done' && s.file ? baseName(s.file) : shortTitle || '';
     $('.job-title', el).title = s.title || '';
     $('.badge', el).textContent = fmt ? `.${fmt}` : '';
+    el.dataset.kind = kindOf(fmt);
 
     const thumb = $('.thumb', el);
     // Fichier terminé sans miniature en ligne : on la fabrique (un GIF reste animé)
@@ -534,11 +541,6 @@
     $('#clear-done').disabled = !all.some((s) => FINISHED.includes(s.status));
     $('#count').hidden = running === 0;
     $('#count').textContent = running;
-    const engine = $('#engine');
-    if (!engine.classList.contains('bad')) {
-      engine.classList.toggle('busy', running > 0);
-      $('#engine-title').textContent = running ? `${running} tâche${running > 1 ? 's' : ''} en cours` : 'Moteur prêt';
-    }
   }
 
   /* ---------- Aperçu ---------- */
@@ -659,16 +661,25 @@
     updatePreviewKeep();
     if (currentView === 'profile') renderLibrary();
   }
+  let libFilter = 'all';
   function renderLibrary() {
     const list = $('#library');
-    $('#lib-empty').hidden = library.length > 0;
-    list.hidden = library.length === 0;
-    $('#lib-count').textContent = library.length || '';
+    const counts = { video: 0, audio: 0, image: 0 };
+    library.forEach((it) => counts[kindOf(it.format) || it.kind] !== undefined && counts[kindOf(it.format) || it.kind]++);
+    $('#st-all').textContent = library.length;
+    $('#st-video').textContent = counts.video;
+    $('#st-audio').textContent = counts.audio;
+    $('#st-image').textContent = counts.image;
+    const shown = library.filter((it) => libFilter === 'all' || (kindOf(it.format) || it.kind) === libFilter);
+    $('#lib-empty').hidden = shown.length > 0;
+    $('#lib-empty-title').textContent = { all: 'Rien d’enregistré pour l’instant', video: 'Aucune vidéo enregistrée', audio: 'Aucun son enregistré', image: 'Aucune image enregistrée' }[libFilter];
+    list.hidden = shown.length === 0;
     const existing = new Map($$('.lib-item', list).map((li) => [li.dataset.id, li]));
-    library.forEach((it) => {
+    shown.forEach((it, idx) => {
       let li = existing.get(it.id);
       if (li && li.dataset.file === it.file) {
         existing.delete(it.id);
+        if (list.children[idx] !== li) list.insertBefore(li, list.children[idx] || null);
         return;
       }
       li?.remove();
@@ -677,40 +688,127 @@
       li.className = `lib-item${it.exists ? '' : ' missing'}`;
       li.dataset.id = it.id;
       li.dataset.file = it.file;
+      li.dataset.kind = kindOf(it.format) || it.kind || '';
       li.innerHTML = `<button class="lib-thumb" type="button">${icon(FORMAT_ICON[it.format] || 'music', 'ic lg')}</button>
-        <div class="lib-info"><span class="lib-title"></span><span class="lib-ext"></span><button class="icon-btn" title="Retirer de la bibliothèque">${icon('trash')}</button></div>`;
+        <span class="lib-ext mono"></span>
+        <button class="lib-remove" type="button" title="Retirer du profil">${icon('trash', 'ic sm')}</button>
+        <div class="lib-info"><span class="lib-title"></span></div>`;
       $('.lib-title', li).textContent = baseName(it.file);
       $('.lib-title', li).title = it.exists ? it.file : 'Fichier introuvable';
       $('.lib-ext', li).textContent = `.${it.format}`;
       const setImg = (url) => {
         if (!url) return;
         const img = new Image();
+        img.onload = () => img.classList.add('loaded');
         img.src = url;
         $('.lib-thumb', li).append(img);
       };
       if (it.exists) (it.kind === 'image' ? Promise.resolve(it.url) : k.thumb(it.file)).then((u) => setImg(u || it.thumbnail));
       $('.lib-thumb', li).addEventListener('click', () => it.exists ? openPreview(it) : toast('Fichier introuvable : il a peut-être été déplacé ou supprimé.', 'err'));
-      $('.lib-info .icon-btn', li).addEventListener('click', async () => {
+      $('.lib-remove', li).addEventListener('click', async () => {
         library = await k.libraryRemove(it.id);
         afterLibraryChange();
       });
-      const idx = library.indexOf(it);
       list.insertBefore(li, list.children[idx] || null);
     });
     for (const li of existing.values()) {
       li.classList.add('leaving');
       setTimeout(() => li.remove(), 200);
     }
+    moveTabIndicator();
   }
 
-  function updateAvatar() {
-    const n = $('#profile-name').value.trim();
-    $('#avatar').textContent = n ? n[0].toUpperCase() : '';
-    $('#avatar').innerHTML = n ? $('#avatar').textContent : icon('user', 'ic lg');
+  // Onglets Tout / Vidéos / Sons / Images
+  function moveTabIndicator() {
+    const tab = $(`#lib-tabs .tab[aria-selected="true"]`);
+    const ind = $('#lib-tabs .tab-indicator');
+    if (!tab || !tab.offsetWidth) return;
+    ind.style.width = `${tab.offsetWidth}px`;
+    ind.style.transform = `translateX(${tab.offsetLeft}px)`;
   }
-  $('#profile-name').addEventListener('input', updateAvatar);
-  $('#profile-name').addEventListener('change', (e) => k.setSettings({ profileName: e.target.value.trim() }));
-  $('#profile-name').addEventListener('keydown', (e) => e.key === 'Enter' && e.target.blur());
+  $$('#lib-tabs .tab').forEach((tab) => tab.addEventListener('click', () => {
+    libFilter = tab.dataset.f;
+    $$('#lib-tabs .tab').forEach((t) => t.setAttribute('aria-selected', String(t === tab)));
+    $$('.lib-item', $('#library')).forEach((li) => li.remove());
+    renderLibrary();
+  }));
+
+  // Profil : affichage + fenêtre « Modifier le profil »
+  let profile = { name: '', handle: '', bio: '', avatar: null };
+  function paintAvatar(el, name, url) {
+    el.innerHTML = '';
+    if (url) {
+      const img = new Image();
+      img.src = url;
+      img.alt = '';
+      el.append(img);
+    } else if (name) el.textContent = name.trim()[0].toUpperCase();
+    else el.innerHTML = icon('user', 'ic lg');
+  }
+  function renderProfile() {
+    const name = profile.name || 'Mon profil';
+    $('#p-name').textContent = name;
+    $('#p-handle').textContent = profile.handle ? `@${profile.handle}` : '@' + (profile.name ? profile.name.toLowerCase().normalize('NFD').replace(/[^a-z0-9]/g, '') || 'moi' : 'moi');
+    $('#p-bio').textContent = profile.bio || 'Ajoute une bio avec « Modifier le profil »';
+    $('#p-bio').classList.toggle('placeholder', !profile.bio);
+    paintAvatar($('#avatar'), profile.name, profile.avatar);
+  }
+  let draftPhoto; // undefined : inchangée, null : retirée, {path,url} : nouvelle
+  function openEdit() {
+    draftPhoto = undefined;
+    $('#e-name').value = profile.name;
+    $('#e-handle').value = profile.handle;
+    $('#e-bio').value = profile.bio;
+    $('#e-bio-count').textContent = `${profile.bio.length}/80`;
+    paintAvatar($('#edit-avatar'), profile.name, profile.avatar);
+    $('#photo-remove').hidden = !profile.avatar;
+    $('#edit-modal').hidden = false;
+    $('#edit-modal').classList.remove('leaving');
+    setTimeout(() => $('#e-name').focus(), 50);
+  }
+  function closeEdit() {
+    const m = $('#edit-modal');
+    if (m.hidden) return;
+    m.classList.add('leaving');
+    setTimeout(() => { m.hidden = true; m.classList.remove('leaving'); }, 150);
+  }
+  $('#edit-profile').addEventListener('click', openEdit);
+  $('#edit-close').addEventListener('click', closeEdit);
+  $('#edit-cancel').addEventListener('click', closeEdit);
+  $('#edit-modal').addEventListener('mousedown', (e) => e.target === e.currentTarget && closeEdit());
+  $('#e-bio').addEventListener('input', (e) => ($('#e-bio-count').textContent = `${e.target.value.length}/80`));
+  $('#e-handle').addEventListener('input', (e) => {
+    const clean = e.target.value.toLowerCase().replace(/[^a-z0-9._]/g, '');
+    if (clean !== e.target.value) e.target.value = clean;
+  });
+  $('#e-name').addEventListener('input', () => {
+    if (draftPhoto === null || (draftPhoto === undefined && !profile.avatar)) paintAvatar($('#edit-avatar'), $('#e-name').value, null);
+  });
+  $('#photo-pick').addEventListener('click', async () => {
+    const r = await k.pickPhoto();
+    if (!r) return;
+    if (r.error) return toast(r.error, 'err');
+    draftPhoto = r;
+    paintAvatar($('#edit-avatar'), '', r.url);
+    $('#photo-remove').hidden = false;
+  });
+  $('#photo-remove').addEventListener('click', () => {
+    draftPhoto = null;
+    paintAvatar($('#edit-avatar'), $('#e-name').value, null);
+    $('#photo-remove').hidden = true;
+  });
+  $('#edit-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const patch = { name: $('#e-name').value, handle: $('#e-handle').value, bio: $('#e-bio').value };
+    if (draftPhoto === null) patch.avatar = null;
+    else if (draftPhoto) patch.avatar = draftPhoto.path;
+    profile = await k.profileSave(patch);
+    renderProfile();
+    closeEdit();
+    toast('Profil enregistré', 'ok');
+  });
+  document.addEventListener('keydown', (e) => e.key === 'Escape' && closeEdit());
+  window.addEventListener('resize', moveTabIndicator);
 
   /* ---------- Lien copié détecté au retour dans l'app ---------- */
 
@@ -734,7 +832,7 @@
   urlInput.addEventListener('input', () => ($('#clip-suggest').hidden = true));
   window.addEventListener('focus', checkClipboard);
 
-  /* ---------- Moteur yt-dlp ---------- */
+  /* ---------- Préparation (outil de téléchargement, invisible pour l'utilisateur) ---------- */
 
   k.onSetup((s) => {
     $('#setup-banner').hidden = s.state !== 'downloading';
@@ -742,17 +840,12 @@
       $('#setup-bar').style.transform = `scaleX(${(s.percent || 0) / 100})`;
       $('#setup-pct').textContent = `${Math.round(s.percent || 0)}\u00a0%`;
     }
-    if (s.state === 'ready') refreshEngine();
+    if (s.state === 'ready') checkReady();
   });
 
-  async function refreshEngine() {
+  async function checkReady() {
     const r = await k.ytdlpStatus();
-    const engine = $('#engine');
-    engine.classList.toggle('bad', !r.ok);
-    $('#ytdlp-version').textContent = r.ok ? `Version ${r.version} · mise à jour automatique chaque jour` : `Indisponible : ${r.error}`;
-    $('#engine-sub').textContent = r.ok ? `yt-dlp ${r.version}` : 'Vérifie ta connexion';
-    if (!r.ok) $('#engine-title').textContent = 'Moteur indisponible';
-    else refreshCounters();
+    if (!r.ok) toast('Konvert n’arrive pas à se préparer. Vérifie ta connexion internet.', 'err');
   }
 
   $('#update-ytdlp').addEventListener('click', async (e) => {
@@ -762,12 +855,8 @@
     const r = await k.ytdlpUpdate();
     btn.disabled = false;
     $('span', btn).textContent = 'Mettre à jour';
-    if (r.ok) {
-      $('#ytdlp-version').textContent = `Version ${r.version} · à jour`;
-      $('#engine-sub').textContent = `yt-dlp ${r.version}`;
-      $('#engine').classList.remove('bad');
-      toast('Moteur à jour', 'ok');
-    } else toast(`Mise à jour impossible : ${r.error}`, 'err');
+    if (r.ok) toast('Konvert est à jour', 'ok');
+    else toast('Mise à jour impossible. Vérifie ta connexion internet.', 'err');
   });
 
   /* ---------- Réglages ---------- */
@@ -778,8 +867,6 @@
     $('#set-next').checked = s.convertNextToSource;
     $('#set-cookies').value = s.cookiesBrowser || '';
     $('#set-notify').checked = s.notify !== false;
-    $('#profile-name').value = s.profileName || '';
-    updateAvatar();
   }
 
   $('#change-out').addEventListener('click', async () => {
@@ -818,6 +905,7 @@
   updateDownloadOptions();
   updateConvertOptions();
   refreshCounters();
-  refreshEngine();
+  checkReady();
+  k.profileGet().then((p) => { profile = { ...p, name: p.name || '', handle: p.handle || '', bio: p.bio || '' }; renderProfile(); });
   urlInput.focus();
 })();
