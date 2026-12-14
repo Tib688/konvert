@@ -12,7 +12,8 @@ const args = process.argv.slice(2);
 const stillsArg = args.includes('--stills') ? args[args.indexOf('--stills') + 1] : null;
 const outDir = __dirname;
 
-app.disableHardwareAcceleration();
+// La scène 3D a besoin de WebGL : rendu logiciel si aucun GPU n'est disponible
+app.commandLine.appendSwitch('enable-unsafe-swiftshader');
 app.whenReady().then(async () => {
   const win = new BrowserWindow({
     width: W, height: H, show: false, frame: false, useContentSize: true,
@@ -20,6 +21,8 @@ app.whenReady().then(async () => {
   });
   win.webContents.setFrameRate(60);
   await win.loadFile(path.join(__dirname, 'promo.html'), { search: 'render' });
+  // Attend que la scène 3D (module) et le logo soient prêts
+  await win.webContents.executeJavaScript('new Promise(r => { const w = () => window.READY ? window.READY.then(r) : setTimeout(w, 50); w(); })');
   await new Promise((r) => setTimeout(r, 500));
 
   async function frameAt(t) {

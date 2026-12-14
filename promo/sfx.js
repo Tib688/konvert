@@ -8,8 +8,11 @@ const { spawnSync } = require('child_process');
 const FFMPEG = require('ffmpeg-static');
 
 const SR = 48000;
-const DUR = 30;
-const N = SR * DUR;
+// 10,5 s d'intro 3D, puis la présentation de l'app (ancien montage à partir de 14,3 s)
+const INTRO = 10.5;
+const OLD_FROM = 14.3;
+const DUR = INTRO + (30 - OLD_FROM);
+const N = Math.round(SR * DUR);
 const L = new Float32Array(N);
 const R = new Float32Array(N);
 const TAU = Math.PI * 2;
@@ -18,8 +21,9 @@ let seed = 1;
 const noise = () => ((seed = (seed * 16807) % 2147483647) / 2147483647) * 2 - 1;
 
 // Ajoute un son : fn(tLocal) → échantillon, avec gain et panoramique (-1 gauche … 1 droite)
+let SHIFT = 0; // décalage appliqué aux sons de la présentation
 function add(t0, dur, fn, gain = 1, pan = 0) {
-  const s0 = Math.floor(t0 * SR);
+  const s0 = Math.floor((t0 + SHIFT) * SR);
   const n = Math.floor(dur * SR);
   const gl = gain * Math.min(1, 1 - pan), gr = gain * Math.min(1, 1 + pan);
   for (let i = 0; i < n; i++) {
@@ -126,50 +130,109 @@ function pad(t, dur, notes, g = 0.05) {
 
 /* ---------- Timeline (calée sur promo.html) ---------- */
 
-// Scène 1-2 : saisie du lien sur le vieux site
-for (let x = 2.4; x < 3.3; x += 0.045 + Math.random() * 0.03) key(x, -0.2);
-click(3.48);
-whoosh(1.55, 0.8, 300, 1800, 0.25);
-
-// Pop-ups (mêmes instants que POPUPS dans promo.html), un son différent pour chacun
-const popupSfx = [
-  [3.9, () => notif(3.9, 660, 0.2, 0.3)],
-  [4.6, () => { notif(4.6, 1046, 0.22, -0.5); bell(4.62, 2093, 0.08, 0.3, -0.5); }],
-  [5.3, () => buzz(5.3, 0.13, 0.4)],
-  [6.0, () => { pop(6.0, 520, 0.3); bell(6.05, 1318, 0.1, 0.4); }],
-  [6.7, () => pop(6.7, 820, 0.3, 0.5)],
-  [7.3, () => buzz(7.3, 0.15, -0.4)],
-  [7.9, () => notif(7.9, 740, 0.2, 0.1)],
-  [8.5, () => buzz(8.5, 0.15, -0.1)],
-  [9.0, () => pop(9.0, 960, 0.3, 0.6)],
-  [9.4, () => pop(9.4, 600, 0.3, -0.6)],
-  [9.8, () => notif(9.8, 990, 0.2, 0)],
-  [10.1, () => pop(10.1, 1100, 0.3, 0.4)],
-  [10.35, () => notif(10.35, 1200, 0.2, -0.4)],
-  [10.6, () => pop(10.6, 1300, 0.3, 0.5)],
-];
-popupSfx.forEach(([, f]) => f());
-// Compte à rebours du "Veuillez patienter" : un tic par seconde
-for (let x = 7.7; x < 11.9; x += 1) add(x, 0.03, (s) => Math.sin(TAU * 2600 * s) * decay(s, 0.006), 0.07, 0.5);
-
-// Tension qui monte (bourdon désaccordé + battement de cœur)
-{
-  const a = sweep(55, 82, 4.4, saw), b = sweep(55.6, 83, 4.4, saw);
-  const lp = lowpass((x) => a(x) + b(x), 500);
-  add(7.5, 4.6, (x) => lp(x) * (x / 4.6) ** 1.5 * Math.min(1, (4.6 - x) / 0.15), 0.22);
-  for (let x = 8.6; x < 11.9; x += 0.62 - (x - 8.6) * 0.06) { kick(x, 0.35); kick(x + 0.16, 0.22); }
+// Filtre passe-bande appliqué à une source (pour les "voix" cartoon)
+function bp(src, fc, q = 0.3) {
+  let low = 0, band = 0;
+  const f = 2 * Math.sin(Math.PI * fc / SR);
+  return (t) => {
+    const x = src(t);
+    low += f * band;
+    const high = x - low - q * band;
+    band += f * high;
+    return band;
+  };
+}
+// Voix synthétique : dent de scie + 2 formants (voyelle), hauteur qui suit pitch(t)
+function voice(t0, dur, pitch, f1, f2, g = 0.3, pan = 0, vib = 0) {
+  let ph = 0, last = 0;
+  const src = (t) => { ph += TAU * pitch(t) * (1 + vib * Math.sin(TAU * 5.5 * t)) * (t - last); last = t; return saw(ph); };
+  const a = bp(src, f1, 0.25), b = bp(src, f2, 0.3);
+  add(t0, dur, (t) => (a(t) + 0.5 * b(t)) * attack(t, 0.03) * Math.min(1, (dur - t) / 0.08), g, pan);
+}
+function clink(t, f = 2600, g = 0.12, pan = 0) {
+  add(t, 0.5, (x) => (Math.sin(TAU * f * x) + 0.5 * Math.sin(TAU * f * 2.4 * x)) * decay(x, 0.09), g, pan);
 }
 
-// Tampons "Pubs. Abonnements. Attente. Filigranes."
-[9.6, 10.2, 10.8, 11.4].forEach((t) => thud(t));
+/* ===== Intro 3D (0 → 10,5 s), calée sur promo/intro3d.js ===== */
 
-// Effondrement + scratch + "Stop."
-whoosh(11.85, 0.6, 2500, 150, 0.4);
-scratch(12.28);
-impact(12.6, 1);
+// Ambiance de nuit : bourdon doux + grillons au loin
+pad(0, 6.3, [45, 52, 57, 60], 0.012);
+for (let x = 0.3; x < 6; x += 0.9) for (let k = 0; k < 3; k++)
+  add(x + k * 0.05, 0.035, (s) => Math.sin(TAU * 4700 * s) * Math.sin(Math.PI * s / 0.035), 0.012, 0.7);
+// L'horloge du bureau
+for (let x = 0.5; x < 6.0; x += 0.5) add(x, 0.03, (s) => Math.sin(TAU * 3100 * s) * decay(s, 0.005), 0.035, -0.6);
 
-// "Il existe plus simple."
-whoosh(13.45, 0.6, 400, 2200, 0.2);
+// Il tape le lien, clique sur "Télécharger"
+for (let x = 1.95; x < 2.62; x += 0.045 + Math.random() * 0.03) key(x, 0.15);
+click(2.72, 0.35);
+
+// Le site part en vrille : pubs, erreur, inscription, attente
+notif(2.95, 660, 0.18, 0.35);
+pop(3.25, 520, 0.28, -0.4);
+buzz(3.5, 0.16, 0.1);
+voice(3.6, 0.35, (t) => 150 - t * 60, 500, 1100, 0.25, 0); // "hmm ?!"
+pop(4.1, 820, 0.28, -0.3);
+buzz(4.6, 0.15, 0.3);
+
+// Il s'énerve : grognement + tension qui monte
+voice(4.0, 0.9, (t) => 105 + 12 * Math.sin(TAU * 7 * t), 650, 1300, 0.3, 0, 0.04); // "grrrr"
+{
+  const a = sweep(55, 82, 2.3, saw), b = sweep(55.6, 83, 2.3, saw);
+  const lp = lowpass((x) => a(x) + b(x), 450);
+  add(3.0, 2.33, (x) => lp(x) * (x / 2.33) ** 1.5, 0.2);
+  for (let x = 3.9; x < 5.2; x += 0.42 - (x - 3.9) * 0.1) { kick(x, 0.3); kick(x + 0.14, 0.18); }
+}
+// Il lève le poing… BAM sur le bureau
+whoosh(5.05, 0.3, 500, 2500, 0.3);
+voice(5.15, 0.2, (t) => 160 + t * 200, 750, 1250, 0.32); // "rah !"
+thud(5.33, 1);
+impact(5.33, 0.75);
+// Tout saute sur le bureau
+clink(5.38, 2400, 0.12, -0.45); // la tasse
+clink(5.5, 2550, 0.07, -0.45);
+for (let k = 0; k < 7; k++) add(5.36 + k * 0.06 + Math.random() * 0.02, 0.03, (x) => noise() * decay(x, 0.006), 0.18 * (1 - k / 8), 0.1); // le clavier
+clink(5.45, 3600, 0.06, 0.4); // le stylo
+// La vapeur lui sort des oreilles
+add(5.45, 0.85, ((n) => (x) => n(x) * Math.sin(Math.PI * x / 0.85))(bandNoise((x) => 3500 + 2000 * x, 0.15)), 0.12, -0.3);
+add(5.6, 0.8, ((n) => (x) => n(x) * Math.sin(Math.PI * x / 0.8))(bandNoise((x) => 3800 + 2000 * x, 0.15)), 0.12, 0.3);
+// "Échec du téléchargement" : trombone triste
+[[5.55, 55], [5.8, 54], [6.05, 53], [6.3, 52]].forEach(([t, m], i) =>
+  voice(t, i === 3 ? 0.65 : 0.24, () => NOTE(m), 600, 1000, 0.22, 0, i === 3 ? 0.03 : 0.005));
+// Il s'effondre : soupir
+add(6.4, 0.7, ((n) => (x) => n(x) * Math.sin(Math.PI * x / 0.7) ** 2)(bandNoise((x) => 900 - 500 * x, 0.6)), 0.25);
+
+// La lumière divine : chœur, harpe, scintillements
+{
+  const CH = [60, 64, 67, 72, 76];
+  for (const [i, m] of CH.entries()) {
+    voice(6.85, 1.75, () => NOTE(m), 800, 1150, 0.075, (i - 2) * 0.3, 0.012); // "aaah"
+    add(6.85, 1.75, (x) => Math.sin(TAU * NOTE(m + 12) * x) * Math.min(1, x / 0.5) * Math.min(1, (1.75 - x) / 0.3), 0.02, (2 - i) * 0.3);
+  }
+  // glissando de harpe
+  const SC = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24];
+  SC.forEach((st, i) => bell(6.9 + i * 0.055, NOTE(72 + st), 0.07, 0.5, -0.6 + i * 0.12));
+  // poussière d'étoiles
+  for (let k = 0; k < 22; k++) bell(7.0 + k * 0.065, NOTE(88 + [0, 4, 7, 11, 12][k % 5]), 0.025, 0.25, (Math.random() - 0.5) * 1.4);
+}
+// Le logo sort de l'écran puis replonge dedans
+whoosh(7.3, 0.6, 300, 1500, 0.15, 0.3);
+whoosh(8.1, 0.42, 1500, 5000, 0.22);
+[84, 88, 91, 96].forEach((m, i) => bell(8.48 + i * 0.04, NOTE(m), 0.1, 0.6, (i - 1.5) * 0.3));
+
+// Il colle le lien, clique : Konvert télécharge, c'est fini
+click(8.75, 0.3);
+click(8.97, 0.35);
+add(9.1, 0.45, ((o) => (x) => o(x) * 0.5 * Math.min(1, (0.45 - x) / 0.05))(sweep(500, 1400, 0.45)), 0.06);
+success(9.55, 0.32);
+// Il est content : "yeah !" + petite fanfare
+voice(9.6, 0.4, (t) => 190 + 80 * Math.min(1, t / 0.15), 700, 1700, 0.26, 0, 0.02);
+[[9.62, [60, 64, 67]], [9.82, [62, 65, 69]], [10.0, [64, 67, 72]]].forEach(([t, ch]) => ch.forEach((m, i) => bell(t, NOTE(m + 12), 0.06, 0.5, (i - 1) * 0.4)));
+kick(9.6, 0.35); hat(9.85, 0.05); kick(10.1, 0.3);
+// On plonge dans l'écran
+whoosh(10.0, 0.6, 600, 3000, 0.22);
+
+/* ===== Présentation de l'app (ancien montage, décalé) ===== */
+SHIFT = INTRO - OLD_FROM;
 
 // Logo : montée + carillon
 whoosh(14.1, 0.6, 200, 4000, 0.3);

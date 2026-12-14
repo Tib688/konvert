@@ -3,92 +3,49 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Tib688/konvert/releases/latest"><b>⬇️ Télécharger pour Mac ou Windows</b></a>
-  &nbsp;·&nbsp;
-  <a href="promo/konvert-promo.mp4"><b>▶️ Voir la vidéo de présentation (30 s)</b></a>
+  Télécharge une vidéo depuis un lien (YouTube, TikTok, X, Instagram…) ou convertis un fichier en MP3, MP4, GIF…<br>
+  Gratuit, sans pub, sans compte.
 </p>
 
-Convertisseur vidéo **sans pub, sans compte, 100 % local** pour Mac et Windows.
-
-- **Télécharger depuis un lien** : YouTube, TikTok, X / Twitter, Instagram, Facebook, Reddit, Vimeo, SoundCloud, Twitch… (plus de 1 000 sites)
-  - MP4 (jusqu’à 4K), MP3, M4A, WAV, FLAC
-  - **TikTok sans filigrane** (quand la plateforme le propose)
-  - Plusieurs liens d’un coup, playlists entières, titre + miniature intégrés
-- **Convertir un fichier** : glisse une vidéo ou un audio dans la fenêtre
-  - GIF (haute qualité, palette optimisée), WEBP animé
-  - MP4, MOV, WEBM, MKV, AVI
-  - MP3, M4A, WAV, FLAC, OGG, OPUS
-  - JPG / PNG (capture d’une image)
-  - Découpe début / fin, redimensionnement, images/s, retrait du son, compression
-
-Konvert s’appuie sur [yt-dlp](https://github.com/yt-dlp/yt-dlp) (téléchargé et mis à jour automatiquement) et [FFmpeg](https://ffmpeg.org) (inclus).
+<p align="center">
+  <a href="https://github.com/Tib688/konvert/releases/latest"><b>⬇️ Télécharger Konvert</b></a>
+  &nbsp;·&nbsp;
+  <a href="promo/konvert-promo.mp4"><b>▶️ Voir la vidéo</b></a>
+</p>
 
 ## Installer
 
-Va dans l’onglet **Releases** du dépôt GitHub et prends le fichier pour ton ordinateur :
+**1.** Ouvre la [dernière version](https://github.com/Tib688/konvert/releases/latest) et prends le fichier qui correspond à ton ordinateur :
 
-| Système | Fichier |
+| Ton ordinateur | Le fichier à prendre |
 | --- | --- |
-| Mac Apple Silicon (M1, M2, M3, M4…) | `Konvert-x.y.z-mac-arm64.dmg` |
-| Mac Intel | `Konvert-x.y.z-mac-x64.dmg` |
-| Windows (installateur) | `Konvert-Setup-x.y.z.exe` |
-| Windows (sans installation) | `Konvert-Portable-x.y.z.exe` |
+| Mac récent (puce M1, M2, M3, M4…) | `…-mac-arm64.dmg` |
+| Mac plus ancien (Intel) | `…-mac-x64.dmg` |
+| Windows | `Konvert-Setup-….exe` |
 
-### Premier lancement sur Mac
+> Tu ne sais pas quel Mac tu as ? Menu Pomme (en haut à gauche) → **À propos de ce Mac** : si tu vois « Puce Apple », c'est `arm64`, sinon c'est `x64`.
 
-L’app n’est pas signée par Apple (ça coûte 99 $/an), donc macOS la bloque la première fois. Ouvre le `.dmg`, glisse Konvert dans **Applications**, puis dans le Terminal :
+**2.** Installe-le :
 
-```bash
-xattr -cr /Applications/Konvert.app
-```
+<details open>
+<summary><b>Sur Mac</b></summary>
 
-Ensuite, l’app s’ouvre normalement.
+1. Ouvre le fichier `.dmg` et glisse **Konvert** dans **Applications**.
+2. La première fois, macOS bloque l'app car elle n'est pas signée par Apple. Ouvre le **Terminal** et colle cette ligne :
 
-### Premier lancement sur Windows
+   ```bash
+   xattr -cr /Applications/Konvert.app
+   ```
 
-Si SmartScreen affiche « Windows a protégé votre ordinateur », clique sur **Informations complémentaires** puis **Exécuter quand même**.
+3. Lance Konvert depuis tes Applications. C'est tout.
 
-## Lancer depuis le code source
+</details>
 
-Il faut [Node.js](https://nodejs.org) 20 ou plus.
+<details open>
+<summary><b>Sur Windows</b></summary>
 
-```bash
-git clone https://github.com/Tib688/konvert.git
-cd konvert
-npm install
-npm start
-```
+1. Ouvre `Konvert-Setup-….exe`.
+2. Si Windows affiche « Windows a protégé votre ordinateur », clique sur **Informations complémentaires** puis **Exécuter quand même**.
+3. Konvert s'installe et s'ouvre tout seul.
 
-## Publier une nouvelle version
-
-Les installateurs Mac et Windows sont construits automatiquement par GitHub Actions dès qu’un tag `v*` est poussé :
-
-```bash
-npm version patch
-git push --follow-tags
-```
-
-La release apparaît dans l’onglet **Releases** une dizaine de minutes plus tard.
-
-Pour construire en local : `npm run dist:mac` ou `npm run dist:win` (fichiers dans `dist/`).
-
-## Astuces
-
-- **Instagram / vidéo privée / limite d’âge** : dans Réglages, choisis ton navigateur dans « Utiliser les cookies du navigateur » (il faut y être connecté au site).
-- **Un site ne marche plus** : Réglages → « Mettre à jour » le moteur. Il se met aussi à jour tout seul une fois par jour.
-- Coller un lien n’importe où dans la fenêtre l’ajoute directement ; glisser un fichier n’importe où ouvre la conversion.
-
-## Vidéo de présentation
-
-La vidéo [promo/konvert-promo.mp4](promo/konvert-promo.mp4) est entièrement générée par le code (animation + sons), sans aucun fichier externe :
-
-```bash
-npx electron promo/render.js   # images → promo/konvert-promo-muet.mp4
-node promo/sfx.js              # effets sonores + musique → promo/konvert-promo.mp4
-```
-
-## Légal
-
-Télécharge uniquement des contenus que tu as le droit d’utiliser (les tiens, libres de droits, ou avec l’accord de l’auteur) et respecte les conditions des plateformes.
-
-Licence MIT.
+</details>
