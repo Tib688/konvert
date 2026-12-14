@@ -28,6 +28,7 @@ const DEFAULT_SETTINGS = {
 let win;
 let settings = loadSettings();
 const jobs = new Map(); // id -> ChildProcess
+const cancelledEarly = new Set(); // annulés avant le lancement du processus
 let jobCounter = 0;
 
 function loadSettings() {
@@ -49,12 +50,13 @@ function send(channel, payload) {
 
 function createWindow() {
   win = new BrowserWindow({
-    width: 1040,
-    height: 760,
-    minWidth: 760,
-    minHeight: 560,
-    backgroundColor: '#0e0f13',
+    width: 1240,
+    height: 800,
+    minWidth: 1000,
+    minHeight: 640,
+    backgroundColor: '#0b0c0f',
     titleBarStyle: IS_MAC ? 'hiddenInset' : 'default',
+    trafficLightPosition: { x: 18, y: 18 },
     autoHideMenuBar: true,
     show: false,
     webPreferences: {
@@ -211,13 +213,14 @@ function buildDownloadArgs(o) {
 
 async function startDownload(o) {
   const id = newJobId();
-  send('job', { id, kind: 'download', status: 'preparing', title: o.url, format: o.format });
+  send('job', { id, kind: 'download', status: 'preparing', title: o.url, format: o.format, source: o });
   try {
     await ensureYtDlp();
   } catch (e) {
     send('job', { id, status: 'error', error: e.message });
     return id;
   }
+  if (cancelledEarly.delete(id)) return id;
   fs.mkdirSync(settings.outputDir, { recursive: true });
 
   const child = spawn(YTDLP, buildDownloadArgs(o), { env: childEnv() });
@@ -279,7 +282,7 @@ function startConvert(o) {
   const dir = settings.convertNextToSource ? path.dirname(o.input) : settings.outputDir;
   fs.mkdirSync(dir, { recursive: true });
   const output = uniquePath(dir, base, o.format);
-  send('job', { id, kind: 'convert', status: 'running', title: path.basename(o.input), format: o.format, percent: 0 });
+  send('job', { id, kind: 'convert', status: 'running', title: path.basename(o.input), format: o.format, percent: 0, source: o });
 
   let built;
   try {
@@ -355,8 +358,20 @@ ipcMain.handle('dialog:files', async () => {
   return r.canceled ? [] : r.filePaths;
 });
 ipcMain.handle('clipboard:read', () => clipboard.readText());
-ipcMain.handle('shell:showItem', (_e, p) => shell.showItemInFolder(p));
-ipcMain.handle('shell:openPath', (_e, p) => shell.openPath(p));
+ipcMain.handle('shell:showItem', (_e, p) => {
+  if (!p || !fs.existsSync(p)) return 'Fichier introuvable : il a peut-être été déplacé ou supprimé.';
+  shell.showItemInFolder(p);
+  return '';
+});
+ipcMain.handle('shell:openPath', async (_e, p) => {
+  if (!p || !fs.existsSync(p)) return 'Fichier introuvable : il a peut-être été déplacé ou supprimé.';
+  return shell.openPath(p);
+});
+// Le dossier n'existe pas tant qu'aucun téléchargement n'a eu lieu : on le crée avant de l'ouvrir
+ipcMain.handle('shell:openOutput', () => {
+  fs.mkdirSync(settings.outputDir, { recursive: true });
+  return shell.openPath(settings.outputDir);
+});
 ipcMain.handle('download:start', (_e, o) => startDownload(o));
 ipcMain.handle('convert:start', (_e, o) => startConvert(o));
 ipcMain.handle('job:cancel', (_e, id) => {
@@ -364,6 +379,10 @@ ipcMain.handle('job:cancel', (_e, id) => {
   if (child) {
     child.cancelled = true;
     killTree(child);
+  } else {
+    // Encore en préparation (installation du moteur) : on l'annule dès maintenant
+    cancelledEarly.add(id);
+    send('job', { id, status: 'cancelled' });
   }
 });
 ipcMain.handle('ytdlp:status', async () => {
