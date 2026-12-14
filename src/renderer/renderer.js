@@ -906,6 +906,9 @@
   updateConvertOptions();
   refreshCounters();
   checkReady();
+  k.cleanupResult().then((list) => {
+    if (list?.length) toast(list.length === 1 ? 'Ancienne version de Konvert mise à la corbeille' : `${list.length} anciennes versions de Konvert mises à la corbeille`, 'ok');
+  });
   k.profileGet().then((p) => { profile = { ...p, name: p.name || '', handle: p.handle || '', bio: p.bio || '' }; renderProfile(); });
   urlInput.focus();
 })();

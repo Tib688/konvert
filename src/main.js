@@ -4,6 +4,7 @@ const { pathToFileURL } = require('url');
 const path = require('path');
 const fs = require('fs');
 const { spawn } = require('child_process');
+const { cleanOldVersions } = require('./cleanup');
 const { buildConvertArgs } = require('./convert-args');
 
 const IS_WIN = process.platform === 'win32';
@@ -524,6 +525,8 @@ ipcMain.handle('profile:pickPhoto', async () => {
   knownFiles.add(out);
   return { path: out, url: fileUrl(out) };
 });
+let cleanupResult = Promise.resolve([]);
+ipcMain.handle('cleanup:result', () => cleanupResult);
 ipcMain.handle('clipboard:read', () => clipboard.readText());
 
 // Fichiers choisis ou déposés par l'utilisateur : autorisés pour l'aperçu
@@ -647,6 +650,8 @@ app.whenReady().then(() => {
     return net.fetch(pathToFileURL(p).toString(), { headers: req.headers, bypassCustomProtocolHandlers: true });
   });
   createWindow();
+  // Anciennes versions de Konvert → corbeille (résultat affiché par l'interface)
+  cleanupResult = cleanOldVersions({ app, shell, appId: 'app.konvert.desktop' }).catch(() => []);
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
   });

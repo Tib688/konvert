@@ -28,6 +28,7 @@ contextBridge.exposeInMainWorld('konvert', {
   profileGet: () => ipcRenderer.invoke('profile:get'),
   profileSave: (p) => ipcRenderer.invoke('profile:save', p),
   pickPhoto: () => ipcRenderer.invoke('profile:pickPhoto'),
+  cleanupResult: () => ipcRenderer.invoke('cleanup:result'),
   openLink: (url) => ipcRenderer.invoke('link:open', url),
   onJob: (cb) => ipcRenderer.on('job', (_e, data) => cb(data)),
   onSetup: (cb) => ipcRenderer.on('setup', (_e, data) => cb(data)),
