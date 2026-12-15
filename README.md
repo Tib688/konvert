@@ -22,6 +22,7 @@
 | Mac récent (puce M1, M2, M3, M4…) | `…-mac-arm64.dmg` |
 | Mac plus ancien (Intel) | `…-mac-x64.dmg` |
 | Windows | `Konvert-Setup-….exe` |
+| Windows, sans rien installer | `Konvert-Portable-….exe` |
 
 > Tu ne sais pas quel Mac tu as ? Menu Pomme (en haut à gauche) → **À propos de ce Mac** : si tu vois « Puce Apple », c'est `arm64`, sinon c'est `x64`.
 
@@ -49,3 +50,10 @@
 3. Konvert s'installe et s'ouvre tout seul.
 
 </details>
+
+## Mettre à jour
+
+1. Prends la [dernière version](https://github.com/Tib688/konvert/releases/latest) et installe-la comme la première fois.
+2. Sur Mac, accepte de **remplacer** l'ancienne app, puis recolle la ligne du Terminal.
+
+Ton profil, tes réglages et ta bibliothèque sont gardés. Les nouveautés de chaque version sont sur la [page des versions](https://github.com/Tib688/konvert/releases).

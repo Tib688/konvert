@@ -1,6 +1,8 @@
 ## Nouveautés
 
-- **Konverto**, la mascotte, et un nouveau design avec une illustration pour chaque format
-- **Des réglages propres à chaque format**, avec une explication claire de ce qu'il fait et d'où il se lit
-- **Un son au-delà de 320 kbps** : jusqu'à environ 500 en M4A, Opus et OGG, et sans perte en FLAC et WAV
-- **Sauvegarde automatique** du profil, des réglages et de la liste de ta bibliothèque, chaque jour et à chaque nouvelle version
+- **Voici Konverto !** Le petit fantôme t'accompagne dans toute l'app, avec un nouveau design plus coloré
+- **Une image et une explication pour chaque format**, pour savoir lequel choisir
+- **Plus d'options selon le format** : qualité, sous-titres, volume du son…
+- **Un meilleur son** : tu peux maintenant dépasser 320 kbps, ou garder le son sans aucune perte
+- **Sauvegarde automatique** de ton profil, de tes réglages et de la liste de ta bibliothèque
+- **Changement d'ordinateur** : exporte ton profil et retrouve-le sur l'autre
