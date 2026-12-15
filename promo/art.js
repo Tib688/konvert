@@ -1,4 +1,4 @@
-// Illustrations de l'app : Kon, le petit fantôme-robot de Konvert, et un objet par format.
+// Illustrations de l'app : Konverto, le petit fantôme-robot de Konvert, et un objet par format.
 // Rendu doux et brillant, façon emoji 3D. Tout est construit en code, rien n'est importé.
 // Rendu par build/make-art.js.
 import * as THREE from 'three';
@@ -216,7 +216,7 @@ const OBJECTS = {
   },
 };
 
-/* ---------- Kon, le fantôme-robot ---------- */
+/* ---------- Konverto, le fantôme-robot ---------- */
 const DEPTH = 0.86; // un peu moins épais que large
 const DOME_Y = 0.22, R = 0.66;
 // Rayon du corps à une hauteur donnée : dôme en haut, léger évasement vers le bas
