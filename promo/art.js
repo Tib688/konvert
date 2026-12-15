@@ -1,36 +1,69 @@
-// Illustrations de l'app, dans le même univers que la vidéo : un objet par format
-// et quelques scènes avec le personnage. Rendu par build/make-art.js.
-import { kit, renderIntro, READY } from './intro3d.js';
+// Illustrations de l'app : Kon, le petit fantôme-robot de Konvert, et un objet par format.
+// Rendu doux et brillant, façon emoji 3D. Tout est construit en code, rien n'est importé.
+// Rendu par build/make-art.js.
+import * as THREE from 'three';
+import { RoomEnvironment } from '../node_modules/three/examples/jsm/environments/RoomEnvironment.js';
 
-const { THREE, scene, camera, renderer, toon, mesh, box, capsule, sphere, cyl, sctx, screenTex, SCREEN_W, SCREEN_H, rr } = kit;
-const O = { outline: 0.035 };
-const flat = (color) => new THREE.MeshBasicMaterial({ color });
-const INK = '#443f59', CREAM = '#f6eede', ORANGE = '#ff8a5c', BLUE = '#5b9dff', PINK = '#ff6b9a', YELLOW = '#ffcb52', GREEN = '#4cc98f', VIOLET = '#7b5cf0', WOOD = '#c98450';
+const canvas = document.getElementById('gl');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(1);
+renderer.toneMapping = THREE.NeutralToneMapping;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+const scene = new THREE.Scene();
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = 0.42;
+const camera = new THREE.PerspectiveCamera(24, 1, 0.1, 50);
 
-// Contour régulier : l'épaisseur ne dépend pas des proportions de la pièce
-function part(g, geo, color, x = 0, y = 0, z = 0, rot = [0, 0, 0], line = 0.022) {
-  const m = mesh(geo, typeof color === 'string' ? toon(color) : color, x, y, z, g);
+// Lumière principale douce en haut à gauche, contre-jour léger à droite
+const key = new THREE.DirectionalLight('#fff6ea', 2.3);
+key.position.set(-3, 5, 6);
+key.castShadow = true;
+key.shadow.mapSize.set(4096, 4096);
+key.shadow.radius = 9;
+key.shadow.bias = -0.0004;
+key.shadow.normalBias = 0.02;
+Object.assign(key.shadow.camera, { left: -4, right: 4, top: 3, bottom: -3, far: 20 });
+const rim = new THREE.DirectionalLight('#a9b8ff', 1.1);
+rim.position.set(4, 1.5, -3);
+scene.add(key, rim, new THREE.HemisphereLight('#ffffff', '#9d8cf5', 0.5));
+
+const glossy = (color, extra = {}) => new THREE.MeshPhysicalMaterial({ color, roughness: 0.34, clearcoat: 0.55, clearcoatRoughness: 0.22, ...extra });
+const flat = (color) => glossy(color, { roughness: 0.5, clearcoat: 0.2 });
+const INK = '#544e70', CREAM = '#f6eede', ORANGE = '#ff7b45', BLUE = '#3f8cff', PINK = '#ff5288', YELLOW = '#ffc12e', GREEN = '#25c281', VIOLET = '#7a52ff', WOOD = '#c47a41';
+
+function roundedBox(w, h, d, r) {
+  const b = Math.min(r * 0.9, d * 0.45, 0.07);
+  const s = new THREE.Shape();
+  const x = -w / 2 + b, y = -h / 2 + b, W = w - 2 * b, H = h - 2 * b, R = Math.max(0.001, Math.min(r, W / 2, H / 2));
+  s.moveTo(x + R, y); s.lineTo(x + W - R, y); s.absarc(x + W - R, y + R, R, -Math.PI / 2, 0);
+  s.lineTo(x + W, y + H - R); s.absarc(x + W - R, y + H - R, R, 0, Math.PI / 2);
+  s.lineTo(x + R, y + H); s.absarc(x + R, y + H - R, R, Math.PI / 2, Math.PI);
+  s.lineTo(x, y + R); s.absarc(x + R, y + R, R, Math.PI, Math.PI * 1.5);
+  const g = new THREE.ExtrudeGeometry(s, { depth: d - 2 * b, bevelEnabled: true, bevelThickness: b, bevelSize: b, bevelSegments: 8, curveSegments: 16 });
+  g.translate(0, 0, -(d - 2 * b) / 2);
+  return g;
+}
+const box = (w, h, d, r = 0) => (r ? roundedBox(w, h, d, r) : new THREE.BoxGeometry(w, h, d));
+const capsule = (r, l) => new THREE.CapsuleGeometry(r, l, 16, 40);
+const sphere = (r, n = 48) => new THREE.SphereGeometry(r, Math.max(n, 40), 40);
+const cyl = (a, b, h, n = 48) => new THREE.CylinderGeometry(a, b, h, Math.max(n, 40));
+function part(g, geo, color, x = 0, y = 0, z = 0, rot = [0, 0, 0]) {
+  const m = new THREE.Mesh(geo, typeof color === 'string' ? glossy(color) : color);
+  m.position.set(x, y, z);
   m.rotation.set(...rot);
-  if (line) {
-    geo.computeBoundingBox();
-    const s = geo.boundingBox.getSize(new THREE.Vector3());
-    const c = geo.boundingBox.getCenter(new THREE.Vector3());
-    const o = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: '#15111f', side: THREE.BackSide }));
-    const k = ['x', 'y', 'z'].map((a) => 1 + (2 * line) / Math.max(s[a], 0.02));
-    o.scale.set(...k);
-    o.position.set(c.x * (1 - k[0]), c.y * (1 - k[1]), c.z * (1 - k[2]));
-    m.add(o);
-  }
+  m.castShadow = m.receiveShadow = true;
+  g.add(m);
   return m;
 }
 const tri = (g, r, color, x, y, z) => {
   const s = new THREE.Shape();
   s.moveTo(-r * 0.7, -r); s.lineTo(r, 0); s.lineTo(-r * 0.7, r); s.closePath();
-  return part(g, new THREE.ExtrudeGeometry(s, { depth: 0.04, bevelEnabled: false }), color, x, y, z, [0, 0, 0], 0);
+  return part(g, new THREE.ExtrudeGeometry(s, { depth: 0.03, bevelEnabled: true, bevelThickness: 0.015, bevelSize: 0.02, bevelSegments: 4 }), color, x, y, z);
 };
-const disc = (r, d) => new THREE.CylinderGeometry(r, r, d, 48);
+const disc = (r, d) => new THREE.CylinderGeometry(r, r, d, 64);
 const FACE = [Math.PI / 2, 0, 0]; // couche un cylindre face à la caméra
-const torus = (r, t, arc = Math.PI * 2) => new THREE.TorusGeometry(r, t, 12, 40, arc);
+const torus = (r, t, arc = Math.PI * 2) => new THREE.TorusGeometry(r, t, 20, 72, arc);
 
 /* ---------- Un objet par format ---------- */
 const OBJECTS = {
@@ -140,7 +173,6 @@ const OBJECTS = {
   gif(g) { // bulle avec un visage
     part(g, box(1.3, 0.9, 0.2, 0.24), YELLOW, 0, 0.1, 0);
     part(g, new THREE.ConeGeometry(0.17, 0.4, 4), YELLOW, -0.34, -0.46, 0, [Math.PI, 0, 0.35]);
-    part(g, box(1.2, 0.5, 0.24, 0.2), YELLOW, 0, 0.0, 0.01, [0, 0, 0], 0);
     for (const x of [-0.22, 0.22]) {
       const e = part(g, sphere(0.07, 16), flat(INK), x, 0.2, 0.2, [0, 0, 0], 0);
       e.scale.set(0.9, 1.4, 0.5);
@@ -184,124 +216,226 @@ const OBJECTS = {
   },
 };
 
-/* ---------- Personnage ---------- */
-function pose({ arms: [l, r], spine = 0, nod = 0, turn = 0, tilt = 0, mood = 'happy', look = 0 }) {
-  [l, r].forEach((p, i) => {
-    const a = kit.arms[i];
-    a.shoulder.rotation.x = p.sh;
-    a.shoulder.rotation.z = a.sx * p.out;
-    a.elbow.rotation.x = p.el;
-    a.elbow.rotation.z = a.sx * (p.in || 0);
-  });
-  kit.spine.rotation.x = spine;
-  kit.spine.scale.y = 1;
-  kit.neck.rotation.set(nod, turn, tilt);
-  kit.guy.position.y = 0;
-  const asleep = mood === 'sleep';
-  kit.eyes.forEach((e) => { e.g.scale.set(1, asleep ? 0.09 : mood === 'wow' ? 1.3 : 1, 1); e.pupil.position.x = look; });
-  kit.brows.forEach((b) => { b.rotation.z = b.userData.sx * 0.1; b.position.y = asleep ? 0.09 : 0.118; });
-  kit.smile.visible = mood !== 'wow';
-  kit.smile.scale.setScalar(asleep ? 0.7 : 1.35);
-  kit.openMouth.visible = mood === 'wow';
-  kit.frown.visible = kit.grit.visible = false;
-  kit.cheeks.forEach((c) => (c.material.opacity = 0.6));
+/* ---------- Kon, le fantôme-robot ---------- */
+const DEPTH = 0.86; // un peu moins épais que large
+const DOME_Y = 0.22, R = 0.66;
+// Rayon du corps à une hauteur donnée : dôme en haut, léger évasement vers le bas
+function radiusAt(y) {
+  if (y > DOME_Y) return R * Math.sqrt(Math.max(0, 1 - ((y - DOME_Y) / 0.68) ** 2));
+  return R + 0.07 * Math.min(1, (DOME_Y - y) / 0.9) ** 1.6;
 }
-
-function screenArt() { // l'écran du bureau : une vidéo qui se télécharge
-  const g = sctx;
-  g.fillStyle = '#141415'; g.fillRect(0, 0, SCREEN_W, SCREEN_H);
-  g.fillStyle = '#ff7a4d'; rr(g, 60, 60, SCREEN_W - 120, 330, 28); g.fill();
-  g.fillStyle = '#141415'; g.beginPath(); g.moveTo(465, 145); g.lineTo(595, 225); g.lineTo(465, 305); g.closePath(); g.fill();
-  g.fillStyle = '#34343a'; rr(g, 60, 450, SCREEN_W - 120, 34, 17); g.fill();
-  g.fillStyle = '#4cc98f'; rr(g, 60, 450, 640, 34, 17); g.fill();
-  screenTex.needsUpdate = true;
+// Point du corps vu de face, pour poser le visage et le logo sur la courbe
+function onBody(x, y, lift = 0) {
+  const r = radiusAt(y);
+  return new THREE.Vector3(x, y, Math.sqrt(Math.max(0, 1 - (x / r) ** 2)) * r * DEPTH + lift);
 }
+function bodyGeometry() {
+  const pts = [];
+  pts.push(new THREE.Vector2(0.001, -0.28));
+  for (let i = 0; i <= 8; i++) pts.push(new THREE.Vector2(0.06 + (i / 8) * 0.46, -0.28 - (i / 8) * 0.2));
+  // Bord arrondi
+  for (let i = 1; i <= 12; i++) {
+    const a = Math.PI * (1 + i / 12);
+    pts.push(new THREE.Vector2(0.605 + Math.cos(a) * 0.085, -0.52 + Math.sin(a) * 0.085));
+  }
+  for (let i = 1; i <= 30; i++) { const y = -0.52 + (i / 30) * (DOME_Y + 0.52); pts.push(new THREE.Vector2(radiusAt(y), y)); }
+  for (let i = 1; i <= 40; i++) { const a = (i / 40) * Math.PI / 2; pts.push(new THREE.Vector2(Math.max(0.0005, Math.cos(a) * R), DOME_Y + Math.sin(a) * 0.68)); }
+  const n = 240;
+  const g = new THREE.LatheGeometry(pts, n, Math.PI); // couture dans le dos
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    const u = Math.atan2(x, z);
+    const w = THREE.MathUtils.smoothstep(-y, 0.12, 0.56) * Math.min(1, Math.hypot(x, z) / 0.5);
+    p.setY(i, y + Math.cos(u * 7) * 0.085 * w);
+    p.setZ(i, z * DEPTH);
+  }
+  g.computeVertexNormals();
+  // Les deux bords de la couture partagent la même normale
+  const N = g.attributes.normal, m = pts.length;
+  for (let j = 0; j < m; j++) {
+    const a = new THREE.Vector3().fromBufferAttribute(N, j).add(new THREE.Vector3().fromBufferAttribute(N, n * m + j)).normalize();
+    N.setXYZ(j, a.x, a.y, a.z);
+    N.setXYZ(n * m + j, a.x, a.y, a.z);
+  }
+  return g;
+}
+const BODY = bodyGeometry();
 
-const temp = [];
-function add(name, parent, pos, scale, rot = [0, 0, 0]) {
-  const g = new THREE.Group();
-  OBJECTS[name](g);
-  g.position.set(...pos);
-  g.scale.setScalar(scale);
-  g.rotation.set(...rot);
-  parent.add(g);
-  temp.push(g);
+// Le logo Konvert, en noir, imprimé sur la courbe du ventre
+const logoTex = (() => {
+  const c = document.createElement('canvas');
+  c.width = c.height = 1024;
+  const g = c.getContext('2d');
+  g.scale(2, 2);
+  g.strokeStyle = g.fillStyle = '#17151f';
+  g.lineWidth = 40;
+  g.stroke(new Path2D('M126.1 181 A150 150 0 0 1 385.9 181M385.9 331 A150 150 0 0 1 126.1 331'));
+  g.fill(new Path2D('M411.9 226 417.1 163 354.7 199zM100.1 286 94.9 349 157.3 313zM226 192v128l104-64z'));
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 16;
+  return t;
+})();
+function decal(size, cy) {
+  const g = new THREE.PlaneGeometry(size, size, 40, 40);
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const v = onBody(p.getX(i), p.getY(i) + cy, 0.006);
+    p.setXYZ(i, v.x, v.y, v.z);
+  }
+  g.computeVertexNormals();
   return g;
 }
 
-const up = (out, el = -0.35) => ({ sh: -2.7, out, el });
+const JET = () => new THREE.MeshPhysicalMaterial({ color: '#14121b', roughness: 0.12, clearcoat: 1, clearcoatRoughness: 0.05 });
+// Bras : petites nageoires. [angle, longueur] — 0 pend, 180 lève tout droit
+function ghost(parent, { pos = [0, 0, 0], scale = 1, rot = [0, 0, 0], left = 60, right = 60, mood = 'happy', look = [0, 0] } = {}) {
+  const g = new THREE.Group();
+  g.position.set(...pos); g.scale.setScalar(scale); g.rotation.set(...rot);
+  parent.add(g);
+  const white = new THREE.MeshPhysicalMaterial({ color: '#fbfaff', roughness: 0.3, clearcoat: 0.7, clearcoatRoughness: 0.18, sheen: 0.3, sheenColor: new THREE.Color('#cfc6ff'), side: THREE.DoubleSide });
+  part(g, BODY, white);
+
+  // Bras
+  for (const [s, deg] of [[-1, left], [1, right]]) {
+    const a = new THREE.Group();
+    a.position.set(s * 0.6, -0.02, 0.08);
+    a.rotation.z = s * THREE.MathUtils.degToRad(deg);
+    g.add(a);
+    const arm = part(a, capsule(0.115, 0.2), white, 0, -0.14, 0);
+    arm.scale.z = 0.85;
+  }
+
+  // Détails de robot : antenne et écouteurs
+  part(g, cyl(0.022, 0.028, 0.2), glossy('#c9c7d6', { metalness: 0.7, roughness: 0.25 }), 0, 0.97, 0);
+  part(g, cyl(0.075, 0.09, 0.05), glossy('#dcdae8'), 0, 0.89, 0);
+  part(g, sphere(0.075), glossy(ORANGE, { emissive: ORANGE, emissiveIntensity: 0.25 }), 0, 1.1, 0);
+  for (const s of [-1, 1]) {
+    part(g, cyl(0.15, 0.15, 0.09), '#dcdae8', s * 0.65, 0.28, 0, [0, 0, Math.PI / 2]);
+    part(g, cyl(0.09, 0.09, 0.05), ORANGE, s * 0.71, 0.28, 0, [0, 0, Math.PI / 2]);
+  }
+
+  // Visage
+  const eyeY = 0.34;
+  for (const s of [-1, 1]) {
+    const ex = s * 0.2 + look[0], ey = eyeY + look[1];
+    const at = onBody(ex, ey);
+    if (mood === 'sleep') {
+      const pts = [];
+      for (let i = 0; i <= 16; i++) { const a = Math.PI * (i / 16); pts.push(onBody(ex - Math.cos(a) * 0.085, ey - Math.sin(a) * 0.05, 0.004)); }
+      part(g, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 40, 0.019, 12), JET());
+    } else {
+      const e = part(g, sphere(0.1), JET(), at.x, at.y, at.z - 0.012);
+      e.scale.set(0.82, mood === 'wow' ? 1.4 : 1.2, 0.42);
+      e.rotation.set(-0.12, Math.atan2(at.x, at.z), 0);
+      const dot = (dx, dy, r) => {
+        const m = new THREE.Mesh(sphere(r), new THREE.MeshBasicMaterial({ color: '#ffffff', toneMapped: false }));
+        m.position.set(dx, dy, 0.088);
+        m.scale.z = 0.4;
+        e.add(m);
+      };
+      dot(-0.03, 0.042, 0.028);
+      dot(0.03, -0.04, 0.013);
+    }
+    const c = onBody(s * 0.35 + look[0], 0.19 + look[1], -0.006);
+    const cheek = part(g, sphere(0.06), glossy('#ff9db5', { roughness: 0.6, clearcoat: 0.1 }), c.x, c.y, c.z);
+    cheek.scale.set(1.15, 0.7, 0.2);
+    cheek.rotation.y = Math.atan2(c.x, c.z);
+    cheek.castShadow = false;
+  }
+  const mx = look[0], my = 0.2 + look[1];
+  if (mood === 'happy' || mood === 'sleep') {
+    const w = mood === 'sleep' ? 0.045 : 0.085, h = mood === 'sleep' ? 0.02 : 0.065;
+    const pts = [];
+    for (let i = 0; i <= 16; i++) { const a = Math.PI * (i / 16); pts.push(onBody(mx - Math.cos(a) * w, my - Math.sin(a) * h, 0.003)); }
+    part(g, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 40, 0.018, 12), JET());
+    for (const q of [pts[0], pts[16]]) part(g, sphere(0.018), JET(), q.x, q.y, q.z);
+  } else {
+    // Bouche ouverte, bien contente
+    const s = new THREE.Shape();
+    s.moveTo(-0.1, 0.02); s.quadraticCurveTo(0, 0.0, 0.1, 0.02); s.bezierCurveTo(0.1, -0.15, -0.1, -0.15, -0.1, 0.02);
+    const at = onBody(mx, my);
+    part(g, new THREE.ExtrudeGeometry(s, { depth: 0.012, bevelEnabled: true, bevelSize: 0.012, bevelThickness: 0.008, bevelSegments: 4, curveSegments: 24 }), glossy('#5a1730'), at.x, at.y, at.z - 0.012, [-0.02, 0, 0]);
+    const t = part(g, sphere(0.05), '#ff6f91', at.x, at.y - 0.085, at.z + 0.006);
+    t.scale.set(1, 0.55, 0.25);
+  }
+
+  const belly = new THREE.Mesh(decal(0.42, -0.19), new THREE.MeshPhysicalMaterial({ map: logoTex, transparent: true, roughness: 0.3, clearcoat: 0.6, depthWrite: false }));
+  belly.receiveShadow = true;
+  g.add(belly);
+  return g;
+}
+
+let stage;
+function add(name, pos, scale, rot = [0, 0, 0]) {
+  const g = new THREE.Group();
+  OBJECTS[name](g);
+  g.position.set(...pos); g.scale.setScalar(scale); g.rotation.set(...rot);
+  stage.add(g);
+  return g;
+}
+
+const HALF = { size: [560, 440], cam: [[0, 0.2, 7.6], [0, 0.17, 0], 19.5] };
 const SCENES = {
   // Il reçoit plein de vidéos et de sons
-  download: { size: [560, 440], show: [], cam: [[0, 1.2, -2.6], [0, 1.2, 0], 30], setup() {
-    pose({ arms: [up(-0.75, -0.2), up(-0.75, -0.2)], spine: -0.06, nod: -0.12, tilt: 0.08 });
-    add('mp4', scene, [0.6, 1.56, -0.05], 0.28, [0.05, Math.PI + 0.35, 0.16]);
-    add('mp3', scene, [-0.64, 1.56, -0.05], 0.28, [0.05, Math.PI - 0.35, -0.2]);
-    add('gif', scene, [0.68, 1.08, 0.1], 0.2, [0, Math.PI + 0.3, -0.12]);
-    add('jpg', scene, [-0.68, 1.06, 0.1], 0.2, [0, Math.PI - 0.3, 0.14]);
+  download: { ...HALF, setup() {
+    ghost(stage, { pos: [0, -0.16, 0], rot: [0, 0, -0.05], left: 145, right: 145, mood: 'open' });
+    add('mp4', [-1.22, 0.78, 0], 0.5, [0.1, 0.35, 0.14]);
+    add('mp3', [1.22, 0.76, 0], 0.5, [0.1, -0.35, -0.14]);
+    add('gif', [-1.28, -0.42, 0.2], 0.36, [0, 0.35, -0.1]);
+    add('jpg', [1.28, -0.4, 0.2], 0.36, [0, -0.35, 0.12]);
   } },
-  // Un clap dans une main, une bulle dans l'autre : changer de format
-  convert: { size: [560, 440], show: [], cam: [[0, 1.16, -2.6], [0, 1.16, 0], 30], setup() {
-    pose({ arms: [{ sh: -0.9, out: 0.75, el: -1.25 }, { sh: -0.9, out: 0.75, el: -1.25 }], nod: 0, turn: 0.22, tilt: -0.08, look: 0.006 });
-    add('mov', scene, [0.47, 1.22, -0.4], 0.26, [0, Math.PI + 0.25, 0.12]);
-    add('gif', scene, [-0.47, 1.26, -0.4], 0.26, [0, Math.PI - 0.25, -0.1]);
+  // Un clap d'un côté, une bulle de l'autre : changer de format
+  convert: { ...HALF, setup() {
+    ghost(stage, { pos: [0, -0.16, 0], rot: [0, 0.1, 0.05], left: 105, right: 105, mood: 'happy', look: [0.02, 0] });
+    add('mov', [-1.12, 0.12, 0.25], 0.5, [0.05, 0.32, 0.08]);
+    add('gif', [1.14, 0.16, 0.25], 0.52, [0.05, -0.32, -0.06]);
   } },
-  // Il dort sur son bureau : rien à faire
-  sleep: { size: [440, 300], show: ['desk', 'keys', 'mug', 'chair'], cam: [[0.72, 1.62, -1.75], [0.0, 0.98, -0.2], 30], setup() {
-    pose({ arms: [{ sh: -1.85, out: 1.85, el: -1.75 }, { sh: -1.85, out: 1.85, el: -1.75 }], spine: 0.42, nod: 0.3, tilt: 0.3, mood: 'sleep' });
+  // Il dort sur un nuage : rien à faire
+  sleep: { size: [440, 300], cam: [[0, 0.5, 7.6], [0, 0.12, 0], 20], setup() {
+    ghost(stage, { pos: [0, 0.2, 0], rot: [0.12, 0.1, 0.2], left: 22, right: 22, mood: 'sleep' });
+    const cloud = '#dfe9ff';
+    for (const [x, y, z, r] of [[-1.15, -0.72, 0.1, 0.36], [-0.65, -0.68, 0.3, 0.46], [0, -0.78, 0.42, 0.52], [0.65, -0.68, 0.3, 0.46], [1.15, -0.72, 0.1, 0.36], [0, -0.7, -0.4, 0.5]]) part(stage, sphere(r), glossy(cloud, { roughness: 0.7, clearcoat: 0 }), x, y, z);
+    for (const [x, y, s] of [[1.0, 0.75, 0.16], [1.32, 1.06, 0.22]]) {
+      const z = new THREE.Group();
+      z.position.set(x, y, 0); z.scale.setScalar(s); z.rotation.z = -0.15;
+      stage.add(z);
+      part(z, box(1, 0.26, 0.26, 0.1), '#ffffff', 0, 0.42, 0);
+      part(z, box(1, 0.26, 0.26, 0.1), '#ffffff', 0, -0.42, 0);
+      part(z, box(1.1, 0.26, 0.26, 0.1), '#ffffff', 0, 0, 0, [0, 0, 0.75]);
+    }
   } },
-  // Il protège ses fichiers
-  backup: { size: [560, 440], show: [], cam: [[0, 1.16, -2.6], [0, 1.16, 0], 30], setup() {
-    pose({ arms: [{ sh: -1.05, out: -0.1, el: -0.9, in: 0.3 }, { sh: -1.05, out: -0.1, el: -0.9, in: 0.3 }], nod: 0.05, tilt: 0.1 });
-    add('disk', scene, [0, 0.92, -0.44], 0.4, [0.05, Math.PI, 0.04]);
+  // Il protège tes données
+  backup: { ...HALF, setup() {
+    ghost(stage, { pos: [-0.28, -0.16, 0], rot: [0, 0.15, 0.06], left: 35, right: 95, mood: 'happy', look: [0.04, -0.02] });
+    add('disk', [0.98, -0.16, 0.35], 0.72, [0.1, -0.35, -0.04]);
   } },
   // Bibliothèque vide : il montre un cadre
-  library: { size: [560, 440], show: [], cam: [[0, 1.2, -2.6], [0, 1.2, 0], 30], setup() {
-    pose({ arms: [{ sh: -0.9, out: 0.75, el: -1.25 }, up(-0.55, -0.3)], turn: 0.2, tilt: -0.06 });
-    add('png', scene, [0.47, 1.22, -0.4], 0.3, [0, Math.PI + 0.22, 0.06]);
-    add('flac', scene, [-0.6, 1.06, 0.05], 0.22, [0, Math.PI - 0.3, 0.1]);
+  library: { ...HALF, setup() {
+    ghost(stage, { pos: [0, -0.16, 0], rot: [0, -0.05, -0.05], left: 105, right: 150, mood: 'open' });
+    add('png', [-1.1, 0.16, 0.2], 0.52, [0.05, 0.32, 0.06]);
+    add('flac', [1.14, -0.3, 0.1], 0.44, [0.05, -0.32, -0.08]);
   } },
-  // Bannière du profil : sa chambre, la nuit
-  cover: { size: [1640, 440], show: ['room', 'desk', 'monitor', 'keys', 'mug', 'plant', 'lamp', 'chair', 'guy'], opaque: true, cam: [[1.5, 1.5, 1.5], [0.28, 1.3, -0.7], 22], setup() {
-    pose({ arms: [{ sh: -0.2, out: -0.6, el: -1.55 }, { sh: -0.2, out: -0.6, el: -1.55 }], spine: 0.1, nod: 0.05 });
+  // Bannière du profil : il flotte au milieu de ses fichiers
+  cover: { size: [1640, 440], bg: '#2b2170', cam: [[0, 0.2, 9], [0, 0.2, 0], 15], setup() {
+    ghost(stage, { pos: [0.55, -0.06, 0.2], rot: [0, -0.08, -0.06], left: 125, right: 140, mood: 'open' });
+    [['jpg', -3.9, 0.62, 0.5, 0.1], ['mp4', -2.35, 0.5, 0.62, -0.1], ['wav', -1.35, -0.42, 0.5, 0.15], ['m4a', -0.75, 0.75, 0.42, 0.1], ['mp3', 1.85, 0.6, 0.55, -0.12], ['gif', 2.35, -0.55, 0.5, 0.08], ['ogg', 3.2, 0.35, 0.55, 0.12], ['webm', 4.2, -0.35, 0.55, 0]]
+      .forEach(([n, x, y, s, r]) => add(n, [x, y, 0], s, [0.1, -x * 0.1, r]));
   } },
 };
 
-const lights = [];
 export const ART = [...Object.keys(OBJECTS).map((n) => `f-${n}`), ...Object.keys(SCENES)];
 
 export async function draw(name) {
-  await READY;
-  renderIntro(0.5); // remet la scène à zéro
-  temp.splice(0).forEach((g) => g.parent.remove(g));
-  lights.splice(0).forEach((l) => scene.remove(l));
+  if (stage) scene.remove(stage);
+  stage = new THREE.Group();
+  scene.add(stage);
   const obj = name.startsWith('f-') ? name.slice(2) : null;
-  const def = obj ? { size: [320, 320], show: [], cam: [[0, 0, 5], [0, 0, 0], 22] } : SCENES[name];
-  const on = new Set(def.show);
-  const [desk, monitor, keyboard, mouse, mug, plant, lamp, papers, pen] = kit.deskParts;
-  kit.room.forEach((o) => (o.visible = on.has('room')));
-  desk.visible = on.has('desk');
-  monitor.visible = on.has('monitor');
-  keyboard.visible = mouse.visible = papers.visible = pen.visible = on.has('keys');
-  mug.visible = on.has('mug'); plant.visible = on.has('plant'); lamp.visible = on.has('lamp');
-  kit.fx.forEach((o) => (o.visible = def.opaque && o === kit.fx[2]));
-  kit.guy.visible = !obj;
-  kit.chair.visible = on.has('chair');
-
-  const bg = scene.background;
-  const { near, far } = scene.fog;
-  if (!def.opaque) { scene.background = null; scene.fog.near = 100; scene.fog.far = 200; }
-  // Lumière plus claire que dans la vidéo, pour rester lisible en petit
-  const front = new THREE.DirectionalLight('#ffffff', def.opaque ? 0.5 : obj ? 1.5 : 0.55);
-  front.position.set(obj ? -2 : 2, 3, obj ? 4 : -4);
-  const fill = new THREE.AmbientLight('#ffffff', def.opaque ? 0.35 : obj ? 0.9 : 0.5);
-  scene.add(front, fill);
-  lights.push(front, fill);
-  const keyPos = kit.key.position.clone();
-  if (!def.opaque && !obj) kit.key.position.set(1.5, 3, -2.5);
-
-  if (obj) add(obj, scene, [0, 0, 0], 1, [0.22, -0.42, 0.04]);
-  else { screenArt(); def.setup(); }
-
+  const def = obj ? { size: [320, 320], cam: [[0, 0, 5], [0, 0, 0], 22] } : SCENES[name];
+  scene.background = def.bg ? new THREE.Color(def.bg) : null;
+  if (obj) add(obj, [0, 0, 0], 1, [0.22, -0.42, 0.04]);
+  else def.setup();
   const [w, h] = def.size;
   renderer.setSize(w * 2, h * 2, false);
   renderer.setClearColor(0x000000, 0);
@@ -311,8 +445,5 @@ export async function draw(name) {
   camera.lookAt(...def.cam[1]);
   camera.updateProjectionMatrix();
   renderer.render(scene, camera);
-  const url = renderer.domElement.toDataURL('image/png');
-  scene.background = bg; scene.fog.near = near; scene.fog.far = far;
-  kit.key.position.copy(keyPos);
-  return { url, w, h };
+  return { url: canvas.toDataURL('image/png'), w, h };
 }

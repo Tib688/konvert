@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/banner.svg" alt="Konvert : télécharge et convertis tes vidéos, sans pub" width="100%">
+  <img src="assets/banner.png" alt="Konvert : télécharge et convertis tes vidéos, sans pub" width="100%">
 </p>
 
 <p align="center">

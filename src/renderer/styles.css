@@ -458,7 +458,7 @@ input[type="number"]::-webkit-inner-spin-button { opacity: 0.4; }
 #bk-list { width: 264px; text-overflow: ellipsis; }
 
 /* ============ Illustrations ============ */
-/* Le personnage et les objets de la vidéo, sur des aplats francs (rendus par build/make-art.js) */
+/* Kon le fantôme-robot et les objets, sur des aplats francs (rendus par build/make-art.js) */
 .content { scrollbar-gutter: stable; }
 .hero { position: relative; display: flex; align-items: center; height: 216px; margin: 16px 0 24px; padding: 24px 32px; border-radius: 20px; background: var(--hero); color: #16130f; }
 .hero-download { --hero: #ff7a4d; }
