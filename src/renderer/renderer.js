@@ -1267,10 +1267,9 @@
     else toast('Impossible de vérifier. Regarde ta connexion internet.', 'err');
   });
   checkVersion();
-  // Revérifié toutes les heures, et au retour dans l'app après une longue pause
-  const recheck = () => { if (Date.now() - checkedAt > 55 * 60 * 1000) checkVersion(); };
-  setInterval(recheck, 3600 * 1000);
-  window.addEventListener('focus', recheck);
+  // Revérifié toutes les 10 minutes, et au retour dans l'app après 3 minutes
+  setInterval(checkVersion, 10 * 60 * 1000);
+  window.addEventListener('focus', () => { if (Date.now() - checkedAt > 3 * 60 * 1000) checkVersion(); });
   refreshBackup().then((b) => {
     if (b.startup.error) toast('La sauvegarde automatique n’a pas pu se faire', 'err');
     else if (b.startup.updated) toast(`Konvert ${b.startup.version} est installé. Tes données sont sauvegardées`, 'ok');

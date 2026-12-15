@@ -678,6 +678,17 @@ async function latestVersion() {
     return null;
   }
 }
+// Une version sort quelques minutes avant ses fichiers : elle n'est annoncée que si celui
+// de cet ordinateur est déjà en ligne
+async function isDownloadable(version) {
+  const file = IS_MAC ? `Konvert-${version}-mac-${process.arch}.dmg` : `Konvert-Setup-${version}.exe`;
+  try {
+    const res = await fetch(`https://github.com/Tib688/konvert/releases/download/v${version}/${file}`, { method: 'HEAD', cache: 'no-store', signal: AbortSignal.timeout(8000) });
+    return res.status !== 404;
+  } catch {
+    return true; // dans le doute, mieux vaut prévenir
+  }
+}
 // Une seule notification par version, pour ne pas insister
 function notifyUpdate(version) {
   if (!settings.notify || settings.lastNotified === version || !Notification.isSupported()) return;
@@ -689,8 +700,12 @@ function notifyUpdate(version) {
 }
 ipcMain.handle('app:version', async () => {
   const current = app.getVersion();
-  const latest = await latestVersion();
-  const newer = !!latest && isNewer(latest, current);
+  let latest = await latestVersion();
+  let newer = !!latest && isNewer(latest, current);
+  if (newer && !(await isDownloadable(latest))) {
+    latest = current;
+    newer = false;
+  }
   if (newer) notifyUpdate(latest);
   return { current, latest, newer };
 });
