@@ -1,6 +1,7 @@
 const { app, BrowserWindow, ipcMain, dialog, shell, clipboard, protocol, net, Notification } = require('electron');
 const { isNewer } = require('./version');
 const { readBadge } = require('./badge');
+const admin = require('./admin');
 const crypto = require('crypto');
 const { pathToFileURL } = require('url');
 const path = require('path');
@@ -769,9 +770,50 @@ function profileView() {
   const a = settings.profileAvatar;
   const ok = a && fs.existsSync(a);
   if (ok) knownFiles.add(path.resolve(a));
-  return { name: settings.profileName, handle: settings.profileHandle, bio: settings.profileBio, avatar: ok ? fileUrl(a) : null, role: readBadge(path.join(app.getPath('userData'), 'badge.json')) };
+  return { name: settings.profileName, handle: settings.profileHandle, bio: settings.profileBio, avatar: ok ? fileUrl(a) : null, role: role() };
 }
 ipcMain.handle('profile:get', () => profileView());
+/* ---------- Panneau admin ---------- */
+
+const DATA_DIR = app.getPath('userData');
+function role() {
+  if (readBadge(path.join(DATA_DIR, 'badge.json'))) return 'owner';
+  return admin.current(DATA_DIR) ? 'admin' : null;
+}
+const only = (roles, fn) => attempt((...a) => {
+  if (!roles.includes(role())) throw new Error('Réservé au panneau admin');
+  return fn(...a);
+});
+let statsCache = null;
+ipcMain.handle('admin:access', () => ({ id: admin.deviceId(DATA_DIR), role: role(), exp: (admin.current(DATA_DIR) || {}).exp || null }));
+ipcMain.handle('admin:activate', attempt((_e, code) => admin.activate(DATA_DIR, code)));
+ipcMain.handle('admin:stats', only(['owner', 'admin'], async (_e, force) => {
+  if (!force && statsCache && Date.now() - statsCache.at < 5 * 60 * 1000) return statsCache;
+  let res;
+  try {
+    res = await net.fetch('https://api.github.com/repos/Tib688/konvert/releases?per_page=100', { cache: 'no-store', headers: { 'User-Agent': 'Konvert' }, signal: AbortSignal.timeout(10000) });
+  } catch {
+    throw new Error('Impossible de charger les statistiques. Regarde ta connexion internet.');
+  }
+  if (!res.ok) throw new Error('GitHub ne répond pas pour le moment. Réessaie dans quelques minutes.');
+  statsCache = { ...admin.stats(await res.json()), at: Date.now() };
+  return statsCache;
+}));
+const adminList = () => ({ canGrant: !!admin.ownerKey(DATA_DIR), list: admin.listAdmins(DATA_DIR) });
+ipcMain.handle('admin:list', only(['owner'], adminList));
+ipcMain.handle('admin:grant', only(['owner'], (_e, { name, id, days } = {}) => {
+  const clean = String(name || '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, 30);
+  if (!clean) throw new Error('Donne un nom à cet admin');
+  const g = admin.grant(DATA_DIR, { id, days: Number(days) });
+  admin.saveAdmins(DATA_DIR, [{ name: clean, id: g.id, exp: g.exp, code: g.code }, ...admin.listAdmins(DATA_DIR).filter((a) => a.id !== g.id)]);
+  return { ...adminList(), code: g.code };
+}));
+ipcMain.handle('admin:forget', only(['owner'], (_e, id) => {
+  admin.saveAdmins(DATA_DIR, admin.listAdmins(DATA_DIR).filter((a) => a.id !== id));
+  return adminList();
+}));
+ipcMain.handle('clipboard:write', (_e, text) => clipboard.writeText(String(text).slice(0, 2000)));
+
 ipcMain.handle('profile:save', (_e, p) => {
   const before = JSON.stringify([settings.profileName, settings.profileHandle, settings.profileBio, settings.profileAvatar]);
   const clip = (v, n) => String(v || '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, n);

@@ -32,6 +32,7 @@
     <symbol id="i-bookmark" viewBox="0 0 24 24"><path d="M6.5 4.5h11v15L12 15.5l-5.5 4z"/></symbol>
     <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.5"/><path d="M5 19.5c1.2-3.3 3.8-5 7-5s5.8 1.7 7 5"/></symbol>
     <symbol id="i-grid" viewBox="0 0 24 24"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></symbol>
+    <symbol id="i-admin" viewBox="0 0 24 24"><path d="M12 3.5 5 6v5.5c0 4.3 2.9 7.4 7 9 4.1-1.6 7-4.7 7-9V6z"/><path d="m9 12 2.2 2.2L15.2 10"/></symbol>
     <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="9" r="3"/><path d="M3.5 19c1-2.8 3-4.3 5.5-4.3s4.5 1.5 5.5 4.3"/><path d="M15.5 6.3a3 3 0 0 1 0 5.4M17.5 14.9c1.4.6 2.4 1.9 3 4.1"/></symbol>
     <symbol id="i-send" viewBox="0 0 24 24"><path d="M20.5 3.5 10 14M20.5 3.5l-6.5 17-4-6.5-6.5-4z"/></symbol>
     <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 12.5h9l1-12.5"/></symbol>
@@ -68,6 +69,9 @@
       <div class="sidebar-foot">
         <button class="update-pill" id="update-pill" type="button" hidden>
           <svg class="ic"><use href="#i-download"/></svg><span><b>Mise à jour disponible</b><em id="update-text"></em></span>
+        </button>
+        <button class="admin-link go" id="admin-link" data-view="admin" type="button" title="Panneau admin" hidden>
+          <svg class="ic"><use href="#i-admin"/></svg><span>Panneau admin</span>
         </button>
         <div class="me">
           <button class="me-profile go" data-view="profile" type="button" title="Mon profil">
@@ -294,6 +298,41 @@
       </section>
 
       <!-- Réglages -->
+      <section class="view" id="view-admin" data-view="admin" hidden>
+        <header class="view-head admin-head">
+          <h1>Panneau admin</h1>
+          <button class="btn ghost sm" id="stats-refresh" type="button"><svg class="ic sm"><use href="#i-retry"/></svg>Actualiser</button>
+        </header>
+        <div class="set-cols">
+        <div class="admin-stats">
+          <h2 class="section-title">Téléchargements de Konvert</h2>
+          <div class="panel-card">
+            <dl class="admin-totals">
+              <div><dt>Total</dt><dd id="st-total">–</dd></div>
+              <div><dt>Windows</dt><dd id="st-win">–</dd></div>
+              <div><dt>Mac</dt><dd id="st-mac">–</dd></div>
+            </dl>
+            <div class="admin-legend"><span class="win">Windows</span><span class="mac">Mac</span></div>
+            <ul class="admin-versions" id="st-versions"></ul>
+            <p class="admin-note" id="st-note" aria-live="polite">Chargement…</p>
+          </div>
+        </div>
+        <div id="admin-people" hidden>
+          <h2 class="section-title">Nommer un admin</h2>
+          <form class="panel-card admin-form" id="grant-form">
+            <label class="field"><span>Nom</span><input id="g-name" type="text" maxlength="30" spellcheck="false" autocomplete="off" required /></label>
+            <label class="field"><span>Identifiant de son Konvert</span><input id="g-id" type="text" maxlength="20" spellcheck="false" autocomplete="off" placeholder="ABCD-EFGH-JKMN" required /></label>
+            <label class="field"><span>Durée</span><div class="select"><select id="g-days"><option value="30">30 jours</option><option value="90" selected>3 mois</option><option value="365">1 an</option></select><svg class="ic sm"><use href="#i-chevron"/></svg></div></label>
+            <button class="btn primary" type="submit">Créer sa clé</button>
+            <p>Il trouve son identifiant dans Réglages, « Accès admin ». Envoie-lui ensuite la clé : elle ne marche que chez lui.</p>
+          </form>
+          <h2 class="section-title">Admins</h2>
+          <div class="panel-card rows" id="admin-list"></div>
+          <p class="admin-note out">Une clé envoyée reste valable jusqu’à sa date de fin, même si tu retires la personne de la liste.</p>
+        </div>
+        </div>
+      </section>
+
       <section class="view" id="view-settings" data-view="settings" hidden>
         <header class="view-head">
           <h1>Réglages</h1>
@@ -377,6 +416,22 @@
               <option value="vivaldi">Vivaldi</option>
             </select><svg class="ic sm"><use href="#i-chevron"/></svg></div>
           </div>
+        </div>
+
+        <h2 class="section-title">Accès admin</h2>
+        <div class="panel-card rows">
+          <div class="row">
+            <div class="row-text"><b>Identifiant de ce Konvert</b><span class="path" id="device-id"></span></div>
+            <button class="btn ghost sm" id="copy-id" type="button">Copier</button>
+          </div>
+          <div class="row" id="row-grant" hidden>
+            <div class="row-text"><b>Admins</b><span>Nomme des admins depuis ton panneau</span></div>
+            <button class="btn ghost sm" id="open-admins" type="button">Gérer les admins</button>
+          </div>
+          <form class="row" id="activate-form">
+            <div class="row-text"><b id="activate-title">Tu as une clé admin ?</b><span id="activate-hint">Envoie ton identifiant à l’owner, puis colle ici la clé reçue</span></div>
+            <div class="row-actions"><input class="line-input" id="admin-code" type="text" spellcheck="false" autocomplete="off" placeholder="KONVERT-…" aria-label="Clé admin" /><button class="btn ghost sm" type="submit">Activer</button></div>
+          </form>
         </div>
 
         <h2 class="section-title">Dépannage</h2>

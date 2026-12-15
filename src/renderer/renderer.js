@@ -68,7 +68,11 @@
       renderLibrary();
       refreshBackup();
     }
-    if (name === 'settings') refreshBackup();
+    if (name === 'settings') {
+      refreshBackup();
+      loadAccess();
+    }
+    if (name === 'admin') loadAdmin();
   }
 
   $$('.go').forEach((b) => b.addEventListener('click', () => showView(b.dataset.view)));
@@ -840,7 +844,13 @@
     paintAvatar($('#avatar'), profile.name, profile.avatar);
     paintAvatar($('#me-avatar'), profile.name, profile.avatar);
     $('#me-name').textContent = name;
-    $('#p-role').hidden = $('#me-role').hidden = profile.role !== 'owner';
+    for (const el of [$('#p-role'), $('#me-role')]) {
+      el.hidden = !profile.role;
+      el.textContent = profile.role === 'owner' ? 'Owner' : 'Admin';
+      el.classList.toggle('admin', profile.role === 'admin');
+    }
+    $('#admin-link').hidden = !profile.role;
+    if (!profile.role && currentView === 'admin') showView('profile');
   }
   let draftPhoto; // undefined : inchangée, null : retirée, {path,url} : nouvelle
   function openEdit() {
@@ -1146,6 +1156,103 @@
     $('#check-update use').setAttribute('href', v.newer ? '#i-download' : '#i-retry');
     return v;
   }
+  /* ---------- Panneau admin ---------- */
+
+  const day = (t) => new Date(t).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
+  const copy = async (text, done) => {
+    await k.copyText(text);
+    toast(done, 'ok');
+  };
+  async function loadAccess() {
+    const a = await k.adminAccess();
+    $('#device-id').textContent = a.id;
+    $('#row-grant').hidden = a.role !== 'owner';
+    $('#activate-form').hidden = a.role === 'owner';
+    $('#activate-title').textContent = a.role === 'admin' ? 'Tu es admin' : 'Tu as une clé admin ?';
+    $('#activate-hint').textContent = a.role === 'admin' ? `Jusqu’au ${day(a.exp)}. Colle une nouvelle clé pour prolonger` : 'Envoie ton identifiant à l’owner, puis colle ici la clé reçue';
+  }
+  async function loadStats(force) {
+    const s = await k.adminStats(force);
+    if (s.error) {
+      $('#st-note').textContent = s.error;
+      return;
+    }
+    $('#st-total').textContent = s.total.toLocaleString('fr-FR');
+    $('#st-win').textContent = s.win.toLocaleString('fr-FR');
+    $('#st-mac').textContent = s.mac.toLocaleString('fr-FR');
+    const max = Math.max(1, ...s.versions.map((v) => v.win + v.mac));
+    $('#st-versions').replaceChildren(...s.versions.map((v) => {
+      const li = document.createElement('li');
+      li.title = `${day(v.date)} : ${v.win} Windows, ${v.mac} Mac`;
+      li.innerHTML = '<span class="mono"></span><span class="track"><i class="win"></i><i class="mac"></i></span><b></b>';
+      $('.mono', li).textContent = v.version;
+      $('.win', li).style.width = `${(v.win / max) * 100}%`;
+      $('.mac', li).style.width = `${(v.mac / max) * 100}%`;
+      $('b', li).textContent = v.win + v.mac;
+      return li;
+    }));
+    $('#st-note').textContent = `Compté par GitHub, mis à jour à ${new Date(s.at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}. Une même personne peut compter plusieurs fois.`;
+  }
+  function renderAdmins({ canGrant, list }) {
+    $$('#grant-form input, #grant-form select, #grant-form button').forEach((el) => { el.disabled = !canGrant; });
+    const box = $('#admin-list');
+    if (!list.length) {
+      box.innerHTML = '<div class="row"><div class="row-text"><span></span></div></div>';
+      $('span', box).textContent = canGrant ? 'Aucun admin pour le moment' : 'La clé owner est absente de cet ordinateur : impossible de nommer des admins ici';
+      return;
+    }
+    box.replaceChildren(...list.map((a) => {
+      const row = document.createElement('div');
+      row.className = 'row';
+      row.innerHTML = '<div class="row-text"><b></b><span></span></div><div class="row-actions"><button class="btn ghost sm" type="button">Copier la clé</button><button class="btn ghost sm" type="button">Retirer</button></div>';
+      $('b', row).textContent = a.name;
+      $('.row-text span', row).textContent = `${a.id} · ${a.exp < Date.now() ? 'expirée le' : 'jusqu’au'} ${day(a.exp)}`;
+      const [cp, rm] = $$('button', row);
+      cp.addEventListener('click', () => copy(a.code, `Clé de ${a.name} copiée`));
+      rm.addEventListener('click', async () => {
+        const r = await k.adminForget(a.id);
+        if (r.error) toast(r.error, 'err');
+        else renderAdmins(r);
+      });
+      return row;
+    }));
+  }
+  async function loadAdmin() {
+    const owner = profile.role === 'owner';
+    $('#admin-people').hidden = !owner;
+    loadStats();
+    if (!owner) return;
+    const r = await k.adminList();
+    if (!r.error) renderAdmins(r);
+  }
+  $('#stats-refresh').addEventListener('click', async (e) => {
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    await loadStats(true);
+    btn.disabled = false;
+  });
+  $('#copy-id').addEventListener('click', () => copy($('#device-id').textContent, 'Identifiant copié'));
+  $('#open-admins').addEventListener('click', () => showView('admin'));
+  $('#grant-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const name = $('#g-name').value.trim();
+    const r = await k.adminGrant({ name, id: $('#g-id').value, days: $('#g-days').value });
+    if (r.error) return toast(r.error, 'err');
+    renderAdmins(r);
+    $('#g-name').value = $('#g-id').value = '';
+    copy(r.code, `Clé de ${name} créée et copiée`);
+  });
+  $('#activate-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const r = await k.adminActivate($('#admin-code').value);
+    if (r.error) return toast(r.error, 'err');
+    $('#admin-code').value = '';
+    profile = await k.profileGet();
+    renderProfile();
+    loadAccess();
+    toast('Tu es maintenant admin', 'ok');
+  });
+
   const openUpdate = () => k.openLink('https://github.com/Tib688/konvert/releases/latest');
   $('#update-pill').addEventListener('click', openUpdate);
   $('#check-update').addEventListener('click', async (e) => {

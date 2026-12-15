@@ -395,6 +395,34 @@ input[type="number"]::-webkit-inner-spin-button { opacity: 0.4; }
 .name-line > :first-child { min-width: 0; }
 .role { flex: none; padding: 0 6px; border-radius: 5px; background: #1d3a8f; color: #fff; font-size: 11px; line-height: 16px; font-weight: 600; }
 .role.lg { margin-left: 4px; padding: 0 9px; border-radius: 7px; font-size: 13px; line-height: 24px; }
+.role.admin { background: #0b5c48; }
+.admin-link { display: flex; align-items: center; gap: 12px; width: 100%; height: 44px; padding: 0 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--text-2); font-weight: 500; transition: background-color var(--fast) var(--ease), color var(--fast) var(--ease), transform var(--fast) var(--ease); }
+.admin-link[hidden] { display: none; }
+.admin-link .ic { color: var(--sec-profile); }
+.admin-link:active { transform: scale(0.98); }
+.admin-link[aria-current="page"] { background: var(--raised); color: var(--text); }
+@media (hover: hover) and (pointer: fine) { .admin-link:hover { background: var(--raised); color: var(--text); } }
+.admin-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.admin-totals { display: grid; grid-template-columns: repeat(3, 1fr); margin: 0; border-bottom: 1px solid var(--line); }
+.admin-totals > div { padding: 16px; }
+.admin-totals > div + div { border-left: 1px solid var(--line); }
+.admin-totals dt { font-size: 13px; color: var(--text-3); }
+.admin-totals dd { margin: 4px 0 0; font-size: 28px; line-height: 32px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.admin-legend { display: flex; gap: 16px; padding: 16px 16px 0; font-size: 12px; color: var(--text-3); }
+.admin-legend span::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 2px; background: var(--sec-profile); }
+.admin-legend .mac::before, .admin-versions .mac { background: var(--sec-convert); }
+.admin-versions { list-style: none; margin: 0; padding: 12px 16px; }
+.admin-versions li { display: grid; grid-template-columns: 48px 1fr 40px; align-items: center; gap: 12px; height: 28px; font-size: 13px; }
+.admin-versions .track { display: flex; gap: 2px; height: 10px; }
+.admin-versions i { height: 100%; border-radius: 3px; background: var(--sec-profile); }
+.admin-versions b { text-align: right; font-weight: 500; font-variant-numeric: tabular-nums; }
+.admin-note { margin: 0; padding: 0 16px 16px; font-size: 12px; line-height: 16px; color: var(--text-3); }
+.admin-note.out { padding: 12px 0 0; }
+.admin-form { display: grid; grid-template-columns: 1fr 1fr; align-items: end; gap: 16px; padding: 16px; }
+.admin-form p { grid-column: 1 / -1; margin: 0; font-size: 13px; line-height: 18px; color: var(--text-3); }
+.line-input { width: 168px; height: 32px; padding: 0 12px; border-radius: 8px; background: var(--raised); border: 1px solid var(--line); color: var(--text); outline: none; font: 13px var(--mono); user-select: text; }
+.line-input:focus { border-color: var(--line-strong); }
+#activate-form[hidden], #row-grant[hidden] { display: none; }
 .profile-saved { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; margin-top: 8px; padding: 0; border: 0; background: none; font-size: 13px; color: var(--text-3); transition: color var(--fast) var(--ease); }
 .profile-saved .ic { color: var(--ok); }
 @media (hover: hover) and (pointer: fine) { .profile-saved:hover { color: var(--text); } }
@@ -601,7 +629,8 @@ input[type="number"]::-webkit-inner-spin-button { opacity: 0.4; }
   .content { --pad: 28px; }
   .sidebar { align-items: center; }
   .brand { padding: 0 0 20px; }
-  .brand > div, .nav-item span:last-child, .me-text, .update-pill span { display: none; }
+  .brand > div, .nav-item span:last-child, .me-text, .update-pill span, .admin-link span { display: none; }
+  .admin-link { width: 44px; padding: 0; justify-content: center; }
   .nav-item { width: 56px; padding: 0; justify-content: center; }
   .sidebar-foot { align-items: center; }
   .update-pill { width: 44px; height: 44px; justify-content: center; padding: 0; }
