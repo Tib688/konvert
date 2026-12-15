@@ -29,3 +29,7 @@ Après avoir glissé Konvert dans **Applications**, ouvre le **Terminal** une se
 xattr -cr /Applications/Konvert.app
 \`\`\`
 NOTES
+
+# Nouveautés de la version, à mettre à jour avant chaque tag
+NEWS="$(dirname "$0")/whats-new.md"
+if [ -f "$NEWS" ]; then printf '\n---\n\n'; cat "$NEWS"; fi
