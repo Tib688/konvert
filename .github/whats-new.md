@@ -1,5 +1,4 @@
 ## Nouveautés
 
-- **Un panneau admin** pour l'équipe de Konvert, avec le nombre de téléchargements de chaque version
-- **Des badges** Owner et Admin à côté du nom, pour reconnaître l'équipe
-- **Accès admin** dans les réglages : si on t'a donné une clé, c'est là qu'elle s'active
+- **Les mises à jour arrivent plus vite** : Konvert vérifie toutes les 5 minutes si une nouvelle version est sortie
+- **Plus de fausse alerte** : une mise à jour est annoncée seulement quand elle est prête à être téléchargée

@@ -1267,8 +1267,8 @@
     else toast('Impossible de vérifier. Regarde ta connexion internet.', 'err');
   });
   checkVersion();
-  // Revérifié toutes les 10 minutes, et au retour dans l'app après 3 minutes
-  setInterval(checkVersion, 10 * 60 * 1000);
+  // Revérifié toutes les 5 minutes, et au retour dans l'app après 3 minutes
+  setInterval(checkVersion, 5 * 60 * 1000);
   window.addEventListener('focus', () => { if (Date.now() - checkedAt > 3 * 60 * 1000) checkVersion(); });
   refreshBackup().then((b) => {
     if (b.startup.error) toast('La sauvegarde automatique n’a pas pu se faire', 'err');
