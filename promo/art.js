@@ -103,7 +103,7 @@ const OBJECTS = {
       b.scale.set(sx, sy, 0.5);
     }
     part(g, torus(0.76, 0.035), YELLOW, 0, 0.1, 0, [1.25, 0.25, 0]);
-    part(g, cyl(0.05, 0.05, 0.16), INK, 0, -0.52, 0);
+    part(g, cyl(0.05, 0.05, 0.16), INK, 0, -0.62, 0);
     part(g, cyl(0.3, 0.34, 0.08), INK, 0, -0.62, 0);
   },
   avi(g) { // cassette vidéo
@@ -218,7 +218,7 @@ const OBJECTS = {
 
 /* ---------- Konverto, le fantôme-robot ---------- */
 const DEPTH = 0.86; // un peu moins épais que large
-const DOME_Y = 0.22, R = 0.66;
+const DOME_Y = 0.22, R = 0.6;
 // Rayon du corps à une hauteur donnée : dôme en haut, léger évasement vers le bas
 function radiusAt(y) {
   if (y > DOME_Y) return R * Math.sqrt(Math.max(0, 1 - ((y - DOME_Y) / 0.68) ** 2));
@@ -231,14 +231,14 @@ function onBody(x, y, lift = 0) {
 }
 function bodyGeometry() {
   const pts = [];
-  pts.push(new THREE.Vector2(0.001, -0.28));
-  for (let i = 0; i <= 8; i++) pts.push(new THREE.Vector2(0.06 + (i / 8) * 0.46, -0.28 - (i / 8) * 0.2));
+  pts.push(new THREE.Vector2(0.001, -0.38));
+  for (let i = 0; i <= 8; i++) pts.push(new THREE.Vector2(0.06 + (i / 8) * 0.4, -0.38 - (i / 8) * 0.2));
   // Bord arrondi
   for (let i = 1; i <= 12; i++) {
     const a = Math.PI * (1 + i / 12);
-    pts.push(new THREE.Vector2(0.605 + Math.cos(a) * 0.085, -0.52 + Math.sin(a) * 0.085));
+    pts.push(new THREE.Vector2(0.545 + Math.cos(a) * 0.085, -0.62 + Math.sin(a) * 0.085));
   }
-  for (let i = 1; i <= 30; i++) { const y = -0.52 + (i / 30) * (DOME_Y + 0.52); pts.push(new THREE.Vector2(radiusAt(y), y)); }
+  for (let i = 1; i <= 30; i++) { const y = -0.62 + (i / 30) * (DOME_Y + 0.62); pts.push(new THREE.Vector2(radiusAt(y), y)); }
   for (let i = 1; i <= 40; i++) { const a = (i / 40) * Math.PI / 2; pts.push(new THREE.Vector2(Math.max(0.0005, Math.cos(a) * R), DOME_Y + Math.sin(a) * 0.68)); }
   const n = 240;
   const g = new THREE.LatheGeometry(pts, n, Math.PI); // couture dans le dos
@@ -246,8 +246,8 @@ function bodyGeometry() {
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
     const u = Math.atan2(x, z);
-    const w = THREE.MathUtils.smoothstep(-y, 0.12, 0.56) * Math.min(1, Math.hypot(x, z) / 0.5);
-    p.setY(i, y + Math.cos(u * 7) * 0.085 * w);
+    const w = THREE.MathUtils.smoothstep(-y, 0.2, 0.66) * Math.min(1, Math.hypot(x, z) / 0.5);
+    p.setY(i, y + Math.cos(u * 5) * 0.075 * w);
     p.setZ(i, z * DEPTH);
   }
   g.computeVertexNormals();
@@ -288,19 +288,19 @@ function decal(size, cy) {
   return g;
 }
 
-const JET = () => new THREE.MeshPhysicalMaterial({ color: '#14121b', roughness: 0.12, clearcoat: 1, clearcoatRoughness: 0.05 });
+const JET = () => new THREE.MeshPhysicalMaterial({ color: '#17151f', roughness: 0.45, clearcoat: 0.2 });
 // Bras : petites nageoires. [angle, longueur] — 0 pend, 180 lève tout droit
 function ghost(parent, { pos = [0, 0, 0], scale = 1, rot = [0, 0, 0], left = 60, right = 60, mood = 'happy', look = [0, 0] } = {}) {
   const g = new THREE.Group();
   g.position.set(...pos); g.scale.setScalar(scale); g.rotation.set(...rot);
   parent.add(g);
-  const white = new THREE.MeshPhysicalMaterial({ color: '#fbfaff', roughness: 0.3, clearcoat: 0.7, clearcoatRoughness: 0.18, sheen: 0.3, sheenColor: new THREE.Color('#cfc6ff'), side: THREE.DoubleSide });
+  const white = new THREE.MeshPhysicalMaterial({ color: '#f7f6fb', roughness: 0.55, clearcoat: 0.15, clearcoatRoughness: 0.5, side: THREE.DoubleSide });
   part(g, BODY, white);
 
   // Bras
   for (const [s, deg] of [[-1, left], [1, right]]) {
     const a = new THREE.Group();
-    a.position.set(s * 0.6, -0.02, 0.08);
+    a.position.set(s * 0.54, -0.02, 0.08);
     a.rotation.z = s * THREE.MathUtils.degToRad(deg);
     g.add(a);
     const arm = part(a, capsule(0.115, 0.2), white, 0, -0.14, 0);
@@ -308,60 +308,57 @@ function ghost(parent, { pos = [0, 0, 0], scale = 1, rot = [0, 0, 0], left = 60,
   }
 
   // Détails de robot : antenne et écouteurs
-  part(g, cyl(0.022, 0.028, 0.2), glossy('#c9c7d6', { metalness: 0.7, roughness: 0.25 }), 0, 0.97, 0);
-  part(g, cyl(0.075, 0.09, 0.05), glossy('#dcdae8'), 0, 0.89, 0);
-  part(g, sphere(0.075), glossy(ORANGE, { emissive: ORANGE, emissiveIntensity: 0.25 }), 0, 1.1, 0);
+  part(g, cyl(0.026, 0.026, 0.14), INK, 0, 0.94, 0);
+  part(g, sphere(0.056), ORANGE, 0, 1.03, 0);
   for (const s of [-1, 1]) {
-    part(g, cyl(0.15, 0.15, 0.09), '#dcdae8', s * 0.65, 0.28, 0, [0, 0, Math.PI / 2]);
-    part(g, cyl(0.09, 0.09, 0.05), ORANGE, s * 0.71, 0.28, 0, [0, 0, Math.PI / 2]);
+    part(g, cyl(0.14, 0.14, 0.1), INK, s * 0.59, 0.3, 0, [0, 0, Math.PI / 2]);
+    part(g, cyl(0.09, 0.09, 0.05), ORANGE, s * 0.64, 0.3, 0, [0, 0, Math.PI / 2]);
   }
 
-  // Visage
-  const eyeY = 0.34;
+  // Visage : deux yeux pleins, un regard franc, un sourire en coin. Ni joues ni langue, pour rester graphique
+  const line = (pts, t) => {
+    part(g, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 48, t, 14), JET());
+    for (const q of [pts[0], pts[pts.length - 1]]) part(g, sphere(t), JET(), q.x, q.y, q.z);
+  };
+  const eyeY = 0.36 + look[1];
   for (const s of [-1, 1]) {
-    const ex = s * 0.2 + look[0], ey = eyeY + look[1];
-    const at = onBody(ex, ey);
+    const ex = s * 0.165 + look[0];
     if (mood === 'sleep') {
-      const pts = [];
-      for (let i = 0; i <= 16; i++) { const a = Math.PI * (i / 16); pts.push(onBody(ex - Math.cos(a) * 0.085, ey - Math.sin(a) * 0.05, 0.004)); }
-      part(g, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 40, 0.019, 12), JET());
-    } else {
-      const e = part(g, sphere(0.1), JET(), at.x, at.y, at.z - 0.012);
-      e.scale.set(0.82, mood === 'wow' ? 1.4 : 1.2, 0.42);
-      e.rotation.set(-0.12, Math.atan2(at.x, at.z), 0);
-      const dot = (dx, dy, r) => {
-        const m = new THREE.Mesh(sphere(r), new THREE.MeshBasicMaterial({ color: '#ffffff', toneMapped: false }));
-        m.position.set(dx, dy, 0.088);
-        m.scale.z = 0.4;
-        e.add(m);
-      };
-      dot(-0.03, 0.042, 0.028);
-      dot(0.03, -0.04, 0.013);
+      line([-0.075, -0.04, 0, 0.04, 0.075].map((d) => onBody(ex + d, eyeY - 0.03 + d * d * 4, 0.002)), 0.02);
+      continue;
     }
-    const c = onBody(s * 0.35 + look[0], 0.19 + look[1], -0.006);
-    const cheek = part(g, sphere(0.06), glossy('#ff9db5', { roughness: 0.6, clearcoat: 0.1 }), c.x, c.y, c.z);
-    cheek.scale.set(1.15, 0.7, 0.2);
-    cheek.rotation.y = Math.atan2(c.x, c.z);
-    cheek.castShadow = false;
+    // Pastille verticale posée sur la courbe, coupée en haut par la paupière
+    const W = 0.074, H = 0.135, lid = mood === 'open' ? 0.135 : 0.092;
+    const sh = new THREE.Shape();
+    const top = (x) => Math.min(lid - s * x * 0.12, Math.sqrt(Math.max(0, 1 - (x / W) ** 2)) * W + H - W);
+    for (let k = 0; k <= 32; k++) {
+      const a = Math.PI + (k / 32) * Math.PI;
+      const x = Math.cos(a) * W, y = Math.sin(a) * W - (H - W);
+      if (k) sh.lineTo(x, y); else sh.moveTo(x, y);
+    }
+    for (let k = 0; k <= 32; k++) { const x = W - (k / 32) * 2 * W; sh.lineTo(x, top(x)); }
+    sh.closePath();
+    const at = onBody(ex, eyeY);
+    const e = part(g, new THREE.ExtrudeGeometry(sh, { depth: 0.012, bevelEnabled: true, bevelSize: 0.008, bevelThickness: 0.008, bevelSegments: 4 }), JET(), at.x, at.y, at.z - 0.012, [-0.1, Math.atan2(at.x, at.z) * 0.9, 0]);
+    const dot = new THREE.Mesh(new THREE.CircleGeometry(0.021, 32), new THREE.MeshBasicMaterial({ color: '#ffffff', toneMapped: false }));
+    dot.position.set(0.026, 0.042, 0.022);
+    e.add(dot);
   }
-  const mx = look[0], my = 0.2 + look[1];
-  if (mood === 'happy' || mood === 'sleep') {
-    const w = mood === 'sleep' ? 0.045 : 0.085, h = mood === 'sleep' ? 0.02 : 0.065;
-    const pts = [];
-    for (let i = 0; i <= 16; i++) { const a = Math.PI * (i / 16); pts.push(onBody(mx - Math.cos(a) * w, my - Math.sin(a) * h, 0.003)); }
-    part(g, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 40, 0.018, 12), JET());
-    for (const q of [pts[0], pts[16]]) part(g, sphere(0.018), JET(), q.x, q.y, q.z);
-  } else {
-    // Bouche ouverte, bien contente
-    const s = new THREE.Shape();
-    s.moveTo(-0.1, 0.02); s.quadraticCurveTo(0, 0.0, 0.1, 0.02); s.bezierCurveTo(0.1, -0.15, -0.1, -0.15, -0.1, 0.02);
+  const mx = look[0], my = 0.155 + look[1];
+  if (mood === 'open') {
+    // Grand sourire net, plus haut d'un côté
+    const sh = new THREE.Shape();
+    sh.moveTo(-0.105, 0.012); sh.quadraticCurveTo(0, -0.012, 0.115, 0.03);
+    sh.bezierCurveTo(0.1, -0.1, -0.075, -0.115, -0.105, 0.012);
     const at = onBody(mx, my);
-    part(g, new THREE.ExtrudeGeometry(s, { depth: 0.012, bevelEnabled: true, bevelSize: 0.012, bevelThickness: 0.008, bevelSegments: 4, curveSegments: 24 }), glossy('#5a1730'), at.x, at.y, at.z - 0.012, [-0.02, 0, 0]);
-    const t = part(g, sphere(0.05), '#ff6f91', at.x, at.y - 0.085, at.z + 0.006);
-    t.scale.set(1, 0.55, 0.25);
+    part(g, new THREE.ExtrudeGeometry(sh, { depth: 0.01, bevelEnabled: true, bevelSize: 0.01, bevelThickness: 0.006, bevelSegments: 4, curveSegments: 24 }), JET(), at.x, at.y, at.z - 0.01, [-0.02, 0, 0]);
+  } else if (mood === 'sleep') {
+    line([-0.035, 0, 0.035].map((d) => onBody(mx + d, my + 0.01, 0.002)), 0.016);
+  } else {
+    line([[-0.085, -0.012], [-0.04, -0.03], [0.02, -0.028], [0.07, 0.0], [0.1, 0.035]].map(([x, y]) => onBody(mx + x, my + y, 0.002)), 0.018);
   }
 
-  const belly = new THREE.Mesh(decal(0.42, -0.19), new THREE.MeshPhysicalMaterial({ map: logoTex, transparent: true, roughness: 0.3, clearcoat: 0.6, depthWrite: false }));
+  const belly = new THREE.Mesh(decal(0.44, -0.2), new THREE.MeshPhysicalMaterial({ map: logoTex, transparent: true, roughness: 0.3, clearcoat: 0.6, depthWrite: false }));
   belly.receiveShadow = true;
   g.add(belly);
   return g;
