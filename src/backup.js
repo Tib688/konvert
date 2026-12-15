@@ -91,7 +91,7 @@ function pack({ settings, library, version, reason }) {
 
 // Empreinte des données utiles, pour ne pas refaire une sauvegarde identique
 function fingerprint(json) {
-  const { settings: { lastYtdlpUpdate, lastVersion, mediaBackupAt, ...settings }, library, avatar } = JSON.parse(json);
+  const { settings: { lastYtdlpUpdate, lastVersion, lastNotified, mediaBackupAt, ...settings }, library, avatar } = JSON.parse(json);
   return crypto.createHash('sha1').update(JSON.stringify([settings, library, avatar])).digest('hex');
 }
 

@@ -947,12 +947,12 @@
   $('#update-ytdlp').addEventListener('click', async (e) => {
     const btn = e.currentTarget;
     btn.disabled = true;
-    $('span', btn).textContent = 'Mise à jour…';
+    $('span', btn).textContent = 'Réparation…';
     const r = await k.ytdlpUpdate();
     btn.disabled = false;
-    $('span', btn).textContent = 'Mettre à jour';
-    if (r.ok) toast('Konvert est à jour', 'ok');
-    else toast('Mise à jour impossible. Vérifie ta connexion internet.', 'err');
+    $('span', btn).textContent = 'Réparer';
+    if (r.ok) toast('Téléchargements réparés', 'ok');
+    else toast('Réparation impossible. Vérifie ta connexion internet.', 'err');
   });
 
   /* ---------- Réglages ---------- */
@@ -1125,18 +1125,45 @@
   loadProfile();
 
   // Sous le nom : la version, et si elle est à jour quand GitHub répond
+  let version = { newer: false };
+  let checkedAt = 0;
   async function checkVersion() {
+    checkedAt = Date.now();
     const v = await k.appVersion();
+    // Sans réponse, une mise à jour déjà trouvée reste affichée
+    if (!v.latest && version.newer) return v;
+    version = v;
     const sub = $('#me-sub');
     sub.classList.toggle('ok', !!v.latest && !v.newer);
     sub.classList.toggle('new', v.newer);
-    sub.textContent = v.newer ? `Version ${v.current}` : v.latest ? `À jour · ${v.current}` : `Version ${v.current}`;
+    sub.textContent = v.latest && !v.newer ? `À jour · ${v.current}` : `Version ${v.current}`;
     $('#update-pill').hidden = !v.newer;
     $('#update-text').textContent = v.newer ? `Télécharger la ${v.latest}` : '';
+    $('#app-version').textContent = `Konvert ${v.current}`;
+    $('#app-version-hint').textContent = v.newer ? `La version ${v.latest} est disponible`
+      : v.latest ? 'Tu as la dernière version' : 'Impossible de vérifier. Regarde ta connexion internet.';
+    $('#check-update span').textContent = v.newer ? `Télécharger la ${v.latest}` : 'Rechercher une mise à jour';
+    $('#check-update use').setAttribute('href', v.newer ? '#i-download' : '#i-retry');
+    return v;
   }
-  $('#update-pill').addEventListener('click', () => k.openLink('https://github.com/Tib688/konvert/releases/latest'));
+  const openUpdate = () => k.openLink('https://github.com/Tib688/konvert/releases/latest');
+  $('#update-pill').addEventListener('click', openUpdate);
+  $('#check-update').addEventListener('click', async (e) => {
+    if (version.newer) return openUpdate();
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    $('span', btn).textContent = 'Recherche…';
+    const v = await checkVersion();
+    btn.disabled = false;
+    if (v.newer) toast(`Nouvelle mise à jour disponible : ${v.latest}`, 'ok');
+    else if (v.latest) toast('Tu as la dernière version', 'ok');
+    else toast('Impossible de vérifier. Regarde ta connexion internet.', 'err');
+  });
   checkVersion();
-  setInterval(checkVersion, 6 * 3600 * 1000);
+  // Revérifié toutes les heures, et au retour dans l'app après une longue pause
+  const recheck = () => { if (Date.now() - checkedAt > 55 * 60 * 1000) checkVersion(); };
+  setInterval(recheck, 3600 * 1000);
+  window.addEventListener('focus', recheck);
   refreshBackup().then((b) => {
     if (b.startup.error) toast('La sauvegarde automatique n’a pas pu se faire', 'err');
     else if (b.startup.updated) toast(`Konvert ${b.startup.version} est installé. Tes données sont sauvegardées`, 'ok');

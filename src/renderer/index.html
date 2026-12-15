@@ -67,7 +67,7 @@
 
       <div class="sidebar-foot">
         <button class="update-pill" id="update-pill" type="button" hidden>
-          <svg class="ic"><use href="#i-download"/></svg><span><b>Nouvelle version</b><em id="update-text"></em></span>
+          <svg class="ic"><use href="#i-download"/></svg><span><b>Mise à jour disponible</b><em id="update-text"></em></span>
         </button>
         <div class="me">
           <button class="me-profile go" data-view="profile" type="button" title="Mon profil">
@@ -355,6 +355,13 @@
         </div>
         </div>
         <div class="set-more">
+        <h2 class="section-title">Version</h2>
+        <div class="panel-card rows">
+          <div class="row">
+            <div class="row-text"><b id="app-version">Konvert</b><span id="app-version-hint" aria-live="polite">Vérification…</span></div>
+            <button class="btn ghost sm" id="check-update" type="button"><svg class="ic sm"><use href="#i-retry"/></svg><span>Rechercher une mise à jour</span></button>
+          </div>
+        </div>
         <h2 class="section-title">Comptes</h2>
         <div class="panel-card rows">
           <div class="row">
@@ -376,7 +383,7 @@
         <div class="panel-card rows">
           <div class="row">
             <div class="row-text"><b>Un site ne marche plus ?</b><span id="repair-hint">Les téléchargements se réparent tout seuls chaque jour. Tu peux aussi le forcer.</span></div>
-            <button class="btn ghost sm" id="update-ytdlp" type="button"><svg class="ic sm"><use href="#i-retry"/></svg><span>Mettre à jour</span></button>
+            <button class="btn ghost sm" id="update-ytdlp" type="button"><svg class="ic sm"><use href="#i-retry"/></svg><span>Réparer</span></button>
           </div>
         </div>
         </div>

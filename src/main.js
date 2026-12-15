@@ -63,6 +63,7 @@ const DEFAULT_SETTINGS = {
   notify: true,
   formatOptions: {}, // réglages choisis pour chaque format
   lastVersion: '',
+  lastNotified: '', // dernière version signalée par une notification
   mediaBackupDir: '', // dossier où copier aussi les vidéos et les sons
   mediaBackupAt: 0,
 };
@@ -660,19 +661,37 @@ const attempt = (fn) => async (...a) => {
 ipcMain.handle('settings:get', () => settings);
 
 /* Version installée, et dernière version publiée (sans réponse de GitHub : on ne dit rien) */
+const RELEASES = 'https://github.com/Tib688/konvert/releases/latest';
+async function latestVersion() {
+  const opts = () => ({ cache: 'no-store', headers: { 'User-Agent': 'Konvert' }, signal: AbortSignal.timeout(8000) });
+  try {
+    const res = await net.fetch('https://api.github.com/repos/Tib688/konvert/releases/latest', opts());
+    const tag = res.ok && (await res.json()).tag_name;
+    if (/^v?\d+\.\d+/.test(tag || '')) return tag.replace(/^v/, '');
+  } catch { /* deuxième essai ci-dessous */ }
+  // L'API limite le nombre de demandes par connexion : la page publique, elle, répond toujours
+  try {
+    const res = await fetch(RELEASES, { ...opts(), method: 'HEAD' }); // net.fetch ne donne pas l’adresse finale
+    return (/\/tag\/v?(\d+\.\d+[\w.-]*)$/.exec(res.url) || [])[1] || null;
+  } catch {
+    return null;
+  }
+}
+// Une seule notification par version, pour ne pas insister
+function notifyUpdate(version) {
+  if (!settings.notify || settings.lastNotified === version || !Notification.isSupported()) return;
+  settings.lastNotified = version;
+  saveSettings();
+  const n = new Notification({ title: 'Nouvelle mise à jour disponible', body: `Konvert ${version} est sorti. Clique pour le télécharger.` });
+  n.on('click', () => shell.openExternal(RELEASES));
+  n.show();
+}
 ipcMain.handle('app:version', async () => {
   const current = app.getVersion();
-  try {
-    const res = await fetch('https://api.github.com/repos/Tib688/konvert/releases/latest', {
-      headers: { 'User-Agent': 'Konvert', Accept: 'application/vnd.github+json' },
-      signal: AbortSignal.timeout(8000),
-    });
-    if (!res.ok) return { current, latest: null, newer: false };
-    const latest = String((await res.json()).tag_name || '').replace(/^v/, '');
-    return { current, latest: latest || null, newer: isNewer(latest, current) };
-  } catch {
-    return { current, latest: null, newer: false };
-  }
+  const latest = await latestVersion();
+  const newer = !!latest && isNewer(latest, current);
+  if (newer) notifyUpdate(latest);
+  return { current, latest, newer };
 });
 ipcMain.handle('settings:set', (_e, patch) => {
   settings = { ...settings, ...patch };
