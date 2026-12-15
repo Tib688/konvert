@@ -1,5 +1,6 @@
 ## Nouveautés
 
-- **Ton profil est sauvegardé tout de suite** : pseudo, nom, bio et photo sont copiés dès que tu les changes
-- **Retrouve un ancien profil** : ton pseudo s'affiche maintenant dans la liste des sauvegardes, dans les réglages
-- **La date de la dernière sauvegarde** est visible sur ton profil
+- **Recherche une mise à jour quand tu veux** : un nouveau bouton dans les réglages, avec ta version affichée
+- **Une notification** te prévient quand une nouvelle version de Konvert est disponible
+- **Les nouvelles versions sont repérées plus vite**, même si tu laisses Konvert ouvert
+- **Le bouton « Réparer »** remplace « Mettre à jour » quand un site ne marche plus : c'est plus clair
