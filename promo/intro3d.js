@@ -38,7 +38,7 @@ const bounce = (dt, h = 1) => (dt < 0 ? 0 : Math.abs(Math.sin(dt * 18)) * Math.e
 /* ---------- Scène ---------- */
 const W = 1920, H = 1080;
 const canvas = document.getElementById('gl');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: true });
 renderer.setPixelRatio(1);
 renderer.setSize(W, H, false);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -811,3 +811,12 @@ export function renderIntro(t) {
   placeCamera(t);
   renderer.render(scene, camera);
 }
+
+// Éléments réutilisés par art.js pour les illustrations de l'app
+export const kit = {
+  THREE, scene, camera, renderer, toon, mesh, box, capsule, sphere, cyl, sctx, screenTex, SCREEN_W, SCREEN_H, rr,
+  room: [floor, rug, wall, sideWall, win, poster, shelf, ...bulbs.map((b) => b.parent)],
+  deskParts: [desk, monitor, keyboard, mouse, mug, plant, lamp, papers, pen],
+  fx: [holy, logo, lampBulb, ...puffs, ...sparkles],
+  guy, chair, spine, neck, head, arms, eyes, smile, openMouth, frown, grit, brows, cheeks, key, hoodie,
+};

@@ -89,9 +89,9 @@
 
       <!-- Télécharger -->
       <section class="view" id="view-download" data-view="download">
-        <header class="view-head">
-          <h1>Enregistrer une vidéo depuis un lien</h1>
-          <p class="lede">YouTube, TikTok, X, Instagram, Facebook, Reddit, Vimeo, SoundCloud, Twitch et plus de 1 000 autres sites</p>
+        <header class="hero hero-download">
+          <div class="hero-text"><h1>Enregistrer une vidéo depuis un lien</h1><p>YouTube, TikTok, X, Instagram, Twitch, SoundCloud et plus de 1&nbsp;000 autres sites</p></div>
+          <img class="hero-art" src="img/download.webp" alt="" />
         </header>
 
         <div class="composer" id="composer">
@@ -119,34 +119,34 @@
           <div class="seg" data-kind="video">
             <span class="seg-label">Vidéo</span>
             <div class="seg-options">
-              <button class="format-card" role="radio" data-v="mp4" aria-checked="true"><span class="ext">.mp4</span><span class="fdesc">Partout</span></button>
-              <button class="format-card" role="radio" data-v="mov" aria-checked="false"><span class="ext">.mov</span><span class="fdesc">Montage</span></button>
-              <button class="format-card" role="radio" data-v="mkv" aria-checked="false"><span class="ext">.mkv</span><span class="fdesc">Tout garder</span></button>
-              <button class="format-card" role="radio" data-v="webm" aria-checked="false"><span class="ext">.webm</span><span class="fdesc">Web</span></button>
+              <button class="format-card" role="radio" data-v="mp4" aria-checked="true"><img src="img/f-mp4.webp" alt="" /><span class="ext">.mp4</span><span class="fdesc">Partout</span></button>
+              <button class="format-card" role="radio" data-v="mov" aria-checked="false"><img src="img/f-mov.webp" alt="" /><span class="ext">.mov</span><span class="fdesc">Montage</span></button>
+              <button class="format-card" role="radio" data-v="mkv" aria-checked="false"><img src="img/f-mkv.webp" alt="" /><span class="ext">.mkv</span><span class="fdesc">Tout garder</span></button>
+              <button class="format-card" role="radio" data-v="webm" aria-checked="false"><img src="img/f-webm.webp" alt="" /><span class="ext">.webm</span><span class="fdesc">Web</span></button>
             </div>
           </div>
           <div class="seg" data-kind="audio">
             <span class="seg-label">Son compressé</span>
             <div class="seg-options">
-              <button class="format-card" role="radio" data-v="mp3" aria-checked="false"><span class="ext">.mp3</span><span class="fdesc">Partout</span></button>
-              <button class="format-card" role="radio" data-v="m4a" aria-checked="false"><span class="ext">.m4a</span><span class="fdesc">Apple</span></button>
-              <button class="format-card" role="radio" data-v="opus" aria-checked="false"><span class="ext">.opus</span><span class="fdesc">Moderne</span></button>
-              <button class="format-card" role="radio" data-v="ogg" aria-checked="false"><span class="ext">.ogg</span><span class="fdesc">Jeux</span></button>
+              <button class="format-card" role="radio" data-v="mp3" aria-checked="false"><img src="img/f-mp3.webp" alt="" /><span class="ext">.mp3</span><span class="fdesc">Partout</span></button>
+              <button class="format-card" role="radio" data-v="m4a" aria-checked="false"><img src="img/f-m4a.webp" alt="" /><span class="ext">.m4a</span><span class="fdesc">Apple</span></button>
+              <button class="format-card" role="radio" data-v="opus" aria-checked="false"><img src="img/f-opus.webp" alt="" /><span class="ext">.opus</span><span class="fdesc">Moderne</span></button>
+              <button class="format-card" role="radio" data-v="ogg" aria-checked="false"><img src="img/f-ogg.webp" alt="" /><span class="ext">.ogg</span><span class="fdesc">Jeux</span></button>
             </div>
           </div>
           <div class="seg seg-narrow" data-kind="audio">
-            <span class="seg-label">Son sans perte</span>
+            <span class="seg-label">Sans perte</span>
             <div class="seg-options">
-              <button class="format-card" role="radio" data-v="flac" aria-checked="false"><span class="ext">.flac</span><span class="fdesc">Archive</span></button>
-              <button class="format-card" role="radio" data-v="wav" aria-checked="false"><span class="ext">.wav</span><span class="fdesc">Studio</span></button>
+              <button class="format-card" role="radio" data-v="flac" aria-checked="false"><img src="img/f-flac.webp" alt="" /><span class="ext">.flac</span><span class="fdesc">Archive</span></button>
+              <button class="format-card" role="radio" data-v="wav" aria-checked="false"><img src="img/f-wav.webp" alt="" /><span class="ext">.wav</span><span class="fdesc">Studio</span></button>
             </div>
           </div>
         </div>
 
         <section class="fmt-panel" id="dl-panel" aria-live="polite">
           <div class="fmt-head">
-            <span class="fmt-ext mono" id="dl-ext"></span>
-            <div class="fmt-text"><b id="dl-title"></b><p id="dl-about"></p></div>
+            <img class="fmt-art" id="dl-art" alt="" />
+            <div class="fmt-text"><span class="fmt-ext mono" id="dl-ext"></span><b id="dl-title"></b><p id="dl-about"></p></div>
           </div>
           <dl class="fmt-facts" id="dl-facts"></dl>
           <div class="rows" id="dl-fields"></div>
@@ -176,9 +176,9 @@
 
       <!-- Convertir -->
       <section class="view" id="view-convert" data-view="convert" hidden>
-        <header class="view-head">
-          <h1>Changer le format d’un fichier</h1>
-          <p class="lede">Une vidéo en GIF, un clip en MP3, un MOV en MP4. Tout se fait sur cet ordinateur, aucun fichier n’est envoyé.</p>
+        <header class="hero hero-convert">
+          <div class="hero-text"><h1>Changer le format d’un fichier</h1><p>Une vidéo en GIF, un clip en MP3, un MOV en MP4. Tout se fait sur cet ordinateur</p></div>
+          <img class="hero-art" src="img/convert.webp" alt="" />
         </header>
 
         <button id="dropzone" class="dropzone" type="button">
@@ -191,30 +191,30 @@
         <div class="format-groups" id="cv-format">
           <div class="fgroup" data-kind="image">
             <div class="fgroup-head">Image animée</div>
-            <div class="chips"><button data-v="gif" aria-pressed="true">.gif</button><button data-v="webp" aria-pressed="false">.webp</button></div>
+            <div class="chips"><button data-v="gif" aria-pressed="true"><img src="img/f-gif.webp" alt="" />.gif</button><button data-v="webp" aria-pressed="false"><img src="img/f-webp.webp" alt="" />.webp</button></div>
           </div>
           <div class="fgroup" data-kind="video">
             <div class="fgroup-head">Vidéo</div>
-            <div class="chips"><button data-v="mp4" aria-pressed="false">.mp4</button><button data-v="mov" aria-pressed="false">.mov</button><button data-v="mkv" aria-pressed="false">.mkv</button><button data-v="webm" aria-pressed="false">.webm</button><button data-v="avi" aria-pressed="false">.avi</button></div>
+            <div class="chips"><button data-v="mp4" aria-pressed="false"><img src="img/f-mp4.webp" alt="" />.mp4</button><button data-v="mov" aria-pressed="false"><img src="img/f-mov.webp" alt="" />.mov</button><button data-v="mkv" aria-pressed="false"><img src="img/f-mkv.webp" alt="" />.mkv</button><button data-v="webm" aria-pressed="false"><img src="img/f-webm.webp" alt="" />.webm</button><button data-v="avi" aria-pressed="false"><img src="img/f-avi.webp" alt="" />.avi</button></div>
           </div>
           <div class="fgroup" data-kind="audio">
             <div class="fgroup-head">Son compressé</div>
-            <div class="chips"><button data-v="mp3" aria-pressed="false">.mp3</button><button data-v="m4a" aria-pressed="false">.m4a</button><button data-v="opus" aria-pressed="false">.opus</button><button data-v="ogg" aria-pressed="false">.ogg</button></div>
+            <div class="chips"><button data-v="mp3" aria-pressed="false"><img src="img/f-mp3.webp" alt="" />.mp3</button><button data-v="m4a" aria-pressed="false"><img src="img/f-m4a.webp" alt="" />.m4a</button><button data-v="opus" aria-pressed="false"><img src="img/f-opus.webp" alt="" />.opus</button><button data-v="ogg" aria-pressed="false"><img src="img/f-ogg.webp" alt="" />.ogg</button></div>
           </div>
           <div class="fgroup" data-kind="audio">
             <div class="fgroup-head">Son sans perte</div>
-            <div class="chips"><button data-v="flac" aria-pressed="false">.flac</button><button data-v="wav" aria-pressed="false">.wav</button></div>
+            <div class="chips"><button data-v="flac" aria-pressed="false"><img src="img/f-flac.webp" alt="" />.flac</button><button data-v="wav" aria-pressed="false"><img src="img/f-wav.webp" alt="" />.wav</button></div>
           </div>
           <div class="fgroup" data-kind="image">
             <div class="fgroup-head">Image fixe</div>
-            <div class="chips"><button data-v="jpg" aria-pressed="false">.jpg</button><button data-v="png" aria-pressed="false">.png</button></div>
+            <div class="chips"><button data-v="jpg" aria-pressed="false"><img src="img/f-jpg.webp" alt="" />.jpg</button><button data-v="png" aria-pressed="false"><img src="img/f-png.webp" alt="" />.png</button></div>
           </div>
         </div>
 
         <section class="fmt-panel" id="cv-panel" aria-live="polite">
           <div class="fmt-head">
-            <span class="fmt-ext mono" id="cv-ext"></span>
-            <div class="fmt-text"><b id="cv-title"></b><p id="cv-about"></p></div>
+            <img class="fmt-art" id="cv-art" alt="" />
+            <div class="fmt-text"><span class="fmt-ext mono" id="cv-ext"></span><b id="cv-title"></b><p id="cv-about"></p></div>
           </div>
           <dl class="fmt-facts" id="cv-facts"></dl>
           <div class="rows" id="cv-fields"></div>
@@ -243,6 +243,7 @@
 
       <!-- Profil -->
       <section class="view" id="view-profile" data-view="profile" hidden>
+        <img class="cover" src="img/cover.webp" alt="" />
         <header class="profile-card">
           <div class="avatar xl" id="avatar"></div>
           <div class="profile-main">
@@ -271,7 +272,7 @@
         </div>
         <ul class="library" id="library"></ul>
         <div class="lib-empty" id="lib-empty">
-          <span class="lib-empty-icon"><svg class="ic lg"><use href="#i-bookmark"/></svg></span>
+          <img class="lib-empty-art" src="img/library.webp" alt="" />
           <b id="lib-empty-title">Rien d’enregistré pour l’instant</b>
           <span>Appuie sur l’icône signet d’un fichier terminé pour le garder sur ton profil</span>
         </div>
@@ -304,6 +305,10 @@
 
         <h2 class="section-title">Sauvegarde</h2>
         <div class="panel-card rows">
+          <div class="bk-banner">
+            <div><b>Sauvegarde automatique</b><span>Profil, réglages et liste de ta bibliothèque</span></div>
+            <img src="img/backup.webp" alt="" />
+          </div>
           <div class="row">
             <div class="row-text"><b>Profil, réglages et bibliothèque</b><span id="bk-last"></span></div>
             <button class="btn ghost sm" id="bk-now" type="button">Sauvegarder maintenant</button>
@@ -367,7 +372,7 @@
       </div>
       <ul id="jobs" class="jobs"></ul>
       <div class="empty" id="empty">
-        <span class="empty-icon"><svg class="ic"><use href="#i-inbox"/></svg></span>
+        <img class="empty-art" src="img/sleep.webp" alt="" />
         <b>Aucune tâche</b>
         <span>Les téléchargements et conversions s’affichent ici</span>
       </div>

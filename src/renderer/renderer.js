@@ -13,6 +13,8 @@
     audio: ['mp3', 'm4a', 'wav', 'flac', 'ogg', 'opus', 'aac'],
     image: ['gif', 'webp', 'jpg', 'jpeg', 'png'],
   };
+  // Objet illustré d'un format (cassette pour .mp3…), sinon une icône
+  const formatArt = (fmt, cls = 'ic') => (window.KonvertFormats.FORMATS[fmt] ? `<img class="fmt-mini" src="img/f-${fmt}.webp" alt="" />` : icon(FORMAT_ICON[fmt] || 'music', cls));
   const kindOf = (fmt) => Object.keys(KINDS).find((kd) => KINDS[kd].includes(String(fmt || '').toLowerCase())) || '';
 
   /* ---------- Notifications ---------- */
@@ -103,6 +105,7 @@
     const opts = optionsOf(ctx, fmt);
     const panel = $(`#${ctx}-panel`);
     panel.dataset.kind = f.kind;
+    $(`#${ctx}-art`).src = `img/f-${fmt}.webp`;
     $(`#${ctx}-ext`).textContent = `.${fmt}`;
     $(`#${ctx}-title`).textContent = f.title;
     $(`#${ctx}-about`).textContent = f.about;
@@ -465,7 +468,7 @@
     }
     thumb.classList.toggle('clickable', s.status === 'done' && !!s.file);
     if (s.thumbnail && thumb.dataset.src !== s.thumbnail) {
-      thumb.querySelector('img')?.remove();
+      thumb.querySelector('img:not(.fmt-mini)')?.remove();
       thumb.dataset.src = s.thumbnail;
       const img = new Image();
       img.onload = () => img.classList.add('loaded');
@@ -473,7 +476,7 @@
       thumb.append(img);
     } else if (!thumb.dataset.icon) {
       thumb.dataset.icon = '1';
-      thumb.insertAdjacentHTML('afterbegin', icon(FORMAT_ICON[fmt] || 'music'));
+      thumb.insertAdjacentHTML('afterbegin', formatArt(fmt));
     }
 
     const known = typeof s.percent === 'number' && s.percent > 0;
@@ -767,7 +770,7 @@
       li.dataset.id = it.id;
       li.dataset.file = it.file;
       li.dataset.kind = kindOf(it.format) || it.kind || '';
-      li.innerHTML = `<button class="lib-thumb" type="button">${icon(FORMAT_ICON[it.format] || 'music', 'ic lg')}</button>
+      li.innerHTML = `<button class="lib-thumb" type="button">${formatArt(it.format, 'ic lg')}</button>
         <span class="lib-ext mono"></span>
         <button class="lib-remove" type="button" title="Retirer du profil">${icon('trash', 'ic sm')}</button>
         <div class="lib-info"><span class="lib-title"></span></div>`;
