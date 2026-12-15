@@ -1,5 +1,6 @@
 const { app, BrowserWindow, ipcMain, dialog, shell, clipboard, protocol, net, Notification } = require('electron');
 const { isNewer } = require('./version');
+const { readBadge } = require('./badge');
 const crypto = require('crypto');
 const { pathToFileURL } = require('url');
 const path = require('path');
@@ -749,10 +750,11 @@ function profileView() {
   const a = settings.profileAvatar;
   const ok = a && fs.existsSync(a);
   if (ok) knownFiles.add(path.resolve(a));
-  return { name: settings.profileName, handle: settings.profileHandle, bio: settings.profileBio, avatar: ok ? fileUrl(a) : null };
+  return { name: settings.profileName, handle: settings.profileHandle, bio: settings.profileBio, avatar: ok ? fileUrl(a) : null, role: readBadge(path.join(app.getPath('userData'), 'badge.json')) };
 }
 ipcMain.handle('profile:get', () => profileView());
 ipcMain.handle('profile:save', (_e, p) => {
+  const before = JSON.stringify([settings.profileName, settings.profileHandle, settings.profileBio, settings.profileAvatar]);
   const clip = (v, n) => String(v || '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, n);
   settings.profileName = clip(p.name, 30);
   settings.profileHandle = clip(p.handle, 24).toLowerCase().replace(/[^a-z0-9._]/g, '');
@@ -765,7 +767,12 @@ ipcMain.handle('profile:save', (_e, p) => {
     settings.profileAvatar = p.avatar;
   }
   saveSettings();
-  return profileView();
+  // Le pseudo et la photo sont copiés tout de suite, sans attendre la sauvegarde du jour
+  let saved = true;
+  if (before !== JSON.stringify([settings.profileName, settings.profileHandle, settings.profileBio, settings.profileAvatar])) {
+    try { backup.createBackup(BACKUP_DIR, backupData('profile')); } catch { saved = false; }
+  }
+  return { ...profileView(), saved };
 });
 // Choix d'une photo : renvoie un aperçu, enregistré seulement avec « Enregistrer »
 const pendingAvatars = new Set();

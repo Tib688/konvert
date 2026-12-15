@@ -391,6 +391,13 @@ input[type="number"]::-webkit-inner-spin-button { opacity: 0.4; }
 .avatar.lg { width: 80px; height: 80px; font-size: 32px; }
 .profile-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; padding-top: 4px; }
 .profile-name { font-size: 24px; line-height: 32px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.name-line { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.name-line > :first-child { min-width: 0; }
+.role { flex: none; padding: 0 6px; border-radius: 5px; background: #1d3a8f; color: #fff; font-size: 11px; line-height: 16px; font-weight: 600; }
+.role.lg { margin-left: 4px; padding: 0 9px; border-radius: 7px; font-size: 13px; line-height: 24px; }
+.profile-saved { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; margin-top: 8px; padding: 0; border: 0; background: none; font-size: 13px; color: var(--text-3); transition: color var(--fast) var(--ease); }
+.profile-saved .ic { color: var(--ok); }
+@media (hover: hover) and (pointer: fine) { .profile-saved:hover { color: var(--text); } }
 .profile-handle { font-size: 14px; color: var(--text-2); }
 .stats { display: flex; gap: 24px; margin-top: 12px; }
 .stat { display: flex; align-items: baseline; gap: 6px; font-size: 13px; color: var(--text-3); }

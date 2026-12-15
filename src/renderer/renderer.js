@@ -64,7 +64,10 @@
     $('.content').scrollTop = 0;
     moveIndicator();
     if (name === 'download') $('#url').focus();
-    if (name === 'profile') renderLibrary();
+    if (name === 'profile') {
+      renderLibrary();
+      refreshBackup();
+    }
     if (name === 'settings') refreshBackup();
   }
 
@@ -837,6 +840,7 @@
     paintAvatar($('#avatar'), profile.name, profile.avatar);
     paintAvatar($('#me-avatar'), profile.name, profile.avatar);
     $('#me-name').textContent = name;
+    $('#p-role').hidden = $('#me-role').hidden = profile.role !== 'owner';
   }
   let draftPhoto; // undefined : inchangée, null : retirée, {path,url} : nouvelle
   function openEdit() {
@@ -858,6 +862,10 @@
     setTimeout(() => { m.hidden = true; m.classList.remove('leaving'); }, 150);
   }
   $('#edit-profile').addEventListener('click', openEdit);
+  $('#p-saved').addEventListener('click', () => {
+    showView('settings');
+    $('.set-backup').scrollIntoView({ block: 'start' });
+  });
   $('#edit-close').addEventListener('click', closeEdit);
   $('#edit-cancel').addEventListener('click', closeEdit);
   $('#edit-modal').addEventListener('mousedown', (e) => e.target === e.currentTarget && closeEdit());
@@ -887,10 +895,13 @@
     const patch = { name: $('#e-name').value, handle: $('#e-handle').value, bio: $('#e-bio').value };
     if (draftPhoto === null) patch.avatar = null;
     else if (draftPhoto) patch.avatar = draftPhoto.path;
-    profile = await k.profileSave(patch);
+    const { saved, ...next } = await k.profileSave(patch);
+    profile = next;
     renderProfile();
+    refreshBackup();
     closeEdit();
-    toast('Profil enregistré', 'ok');
+    if (saved) toast('Profil enregistré et sauvegardé', 'ok');
+    else toast('Profil enregistré, mais la copie de secours a échoué', 'err');
   });
   document.addEventListener('keydown', (e) => e.key === 'Escape' && closeEdit());
   window.addEventListener('resize', moveTabIndicator);
@@ -980,7 +991,7 @@
 
   /* ---------- Sauvegarde ---------- */
 
-  const WHY = { update: 'mise à jour', daily: 'auto', manual: 'manuelle', restore: 'avant retour', export: 'fichier' };
+  const WHY = { update: 'mise à jour', daily: 'auto', manual: 'manuelle', restore: 'avant retour', export: 'fichier', profile: 'profil' };
   const when = (t) => {
     const d = new Date(t);
     const days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(t).setHours(0, 0, 0, 0)) / 864e5);
@@ -996,8 +1007,10 @@
     $('#bk-last').textContent = last
       ? `Automatique chaque jour et à chaque nouvelle version. Dernière : ${when(last.createdAt)}`
       : 'Automatique chaque jour et à chaque nouvelle version';
+    $('#p-saved').hidden = !last;
+    if (last) $('#p-saved span').textContent = `Pseudo et profil sauvegardés ${when(last.createdAt)}`;
     const chosen = $('#bk-list').value;
-    $('#bk-list').replaceChildren(...b.list.map((x) => new Option(`${when(x.createdAt)} · ${WHY[x.reason]}`, x.id)));
+    $('#bk-list').replaceChildren(...b.list.map((x) => new Option(`${when(x.createdAt)} · ${WHY[x.reason]}${x.handle ? ` · @${x.handle}` : ''}`, x.id)));
     if (b.list.some((x) => x.id === chosen)) $('#bk-list').value = chosen;
     $('#bk-restore-row').hidden = !b.list.length;
     $('#bk-media-dir').hidden = $('#bk-media-off').hidden = !b.mediaDir;

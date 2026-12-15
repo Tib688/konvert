@@ -72,7 +72,7 @@
         <div class="me">
           <button class="me-profile go" data-view="profile" type="button" title="Mon profil">
             <span class="avatar me-avatar" id="me-avatar"></span>
-            <span class="me-text"><b id="me-name"></b><span class="me-sub" id="me-sub"></span></span>
+            <span class="me-text"><span class="name-line"><b id="me-name"></b><span class="role" id="me-role" hidden>Owner</span></span><span class="me-sub" id="me-sub"></span></span>
           </button>
           <button class="me-gear go" data-view="settings" type="button" title="Réglages" aria-label="Réglages"><svg class="ic lg"><use href="#i-settings"/></svg></button>
         </div>
@@ -261,7 +261,7 @@
         <header class="profile-card">
           <div class="avatar xl" id="avatar"></div>
           <div class="profile-main">
-            <h1 class="profile-name" id="p-name"></h1>
+            <div class="name-line"><h1 class="profile-name" id="p-name"></h1><span class="role lg" id="p-role" hidden>Owner</span></div>
             <div class="profile-handle" id="p-handle"></div>
             <div class="stats">
               <div class="stat"><b class="num" id="st-all">0</b><span>Fichiers</span></div>
@@ -270,6 +270,7 @@
               <div class="stat" data-kind="image"><b class="num" id="st-image">0</b><span>Images</span></div>
             </div>
             <p class="profile-bio" id="p-bio"></p>
+            <button class="profile-saved" id="p-saved" type="button" title="Voir les sauvegardes" hidden><svg class="ic sm"><use href="#i-check"/></svg><span></span></button>
             <div class="profile-actions">
               <button class="btn ghost sm" id="edit-profile" type="button"><svg class="ic sm"><use href="#i-pencil"/></svg>Modifier le profil</button>
               <button class="btn ghost sm" type="button" disabled title="Bientôt"><svg class="ic sm"><use href="#i-users"/></svg>Amis · bientôt</button>

@@ -6,7 +6,8 @@ const path = require('path');
 const crypto = require('crypto');
 
 const KEEP = 12; // sauvegardes automatiques conservées
-const REASONS = ['update', 'daily', 'manual', 'restore', 'export'];
+const KEEP_PROFILE = 5; // dont au plus 5 faites après un changement de profil
+const REASONS = ['update', 'daily', 'manual', 'restore', 'export', 'profile'];
 const MEDIA = /\.(jpe?g|png|webp|gif|bmp|avif|mp4|mov|mkv|webm|avi|m4v|flv|wmv|mpe?g|3gp|ts|mp3|wav|m4a|aac|flac|ogg|opus)$/i;
 const BROWSERS = ['', 'chrome', 'firefox', 'safari', 'edge', 'brave', 'opera', 'vivaldi'];
 
@@ -105,7 +106,7 @@ function listBackups(dir) {
   for (const id of names) {
     try {
       const b = readBackup(path.join(dir, id));
-      out.push({ id, createdAt: b.createdAt, version: b.version, reason: b.reason, items: b.library.length, name: b.settings.profileName });
+      out.push({ id, createdAt: b.createdAt, version: b.version, reason: b.reason, items: b.library.length, name: b.settings.profileName, handle: b.settings.profileHandle });
     } catch { /* fichier abîmé : ignoré */ }
   }
   return out.sort((a, b) => b.createdAt - a.createdAt);
@@ -123,6 +124,11 @@ function createBackup(dir, data) {
   const p = (n, l = 2) => String(n).padStart(l, '0');
   const id = `konvert-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}${p(d.getMilliseconds(), 3)}-${data.reason}.json`;
   writeSafe(path.join(dir, id), json);
+  if (data.reason === 'profile') {
+    // Plusieurs retouches de suite ne comptent que pour une, et ne chassent pas les autres sauvegardes
+    const same = listBackups(dir).filter((b) => b.reason === 'profile' && b.id !== id);
+    same.filter((b, i) => i >= KEEP_PROFILE - 1 || Date.now() - b.createdAt < 5 * 60 * 1000).forEach((b) => fs.rmSync(path.join(dir, b.id), { force: true }));
+  }
   // Les sauvegardes faites avant une mise à jour sont gardées plus longtemps que les quotidiennes
   const all = listBackups(dir);
   const extra = all.length - KEEP;
