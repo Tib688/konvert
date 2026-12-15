@@ -26,7 +26,6 @@
     <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 15.5V4m0 0L7.5 8.5M12 4l4.5 4.5M4.5 15v2.5a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V15"/></symbol>
     <symbol id="i-file" viewBox="0 0 24 24"><path d="M13.5 3.5H7a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9z"/><path d="M13.5 3.5V9H19"/></symbol>
     <symbol id="i-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5v5.5m0 3v.01"/></symbol>
-    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3.5l7 2.8v5.4c0 4.3-2.9 7.6-7 8.8-4.1-1.2-7-4.5-7-8.8V6.3z"/><path d="M9 12l2 2 4-4"/></symbol>
     <symbol id="i-inbox" viewBox="0 0 24 24"><path d="M3.5 13.5l2.6-7.2a2 2 0 0 1 1.9-1.3h8a2 2 0 0 1 1.9 1.3l2.6 7.2v4a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/><path d="M3.5 13.5h4.5l1.5 2.5h5l1.5-2.5h4.5"/></symbol>
     <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></symbol>
     <symbol id="i-pencil" viewBox="0 0 24 24"><path d="M15.5 5.5l3 3M4.5 19.5l1-4L16 5a2.1 2.1 0 0 1 3 3L8.5 18.5z"/></symbol>
@@ -58,22 +57,25 @@
 
       <nav class="nav" aria-label="Sections">
         <span class="nav-indicator" aria-hidden="true"></span>
-        <button class="nav-item" data-view="download" data-c="download" aria-current="page">
+        <button class="nav-item go" data-view="download" data-c="download" aria-current="page" title="Télécharger">
           <span class="nav-ic"><svg class="ic"><use href="#i-download"/></svg></span><span>Télécharger</span>
         </button>
-        <button class="nav-item" data-view="convert" data-c="convert">
+        <button class="nav-item go" data-view="convert" data-c="convert" title="Convertir">
           <span class="nav-ic"><svg class="ic"><use href="#i-convert"/></svg></span><span>Convertir</span>
-        </button>
-        <button class="nav-item" data-view="profile" data-c="profile">
-          <span class="nav-ic"><svg class="ic"><use href="#i-user"/></svg></span><span>Profil <em class="beta">bêta</em></span>
-        </button>
-        <button class="nav-item" data-view="settings" data-c="settings">
-          <span class="nav-ic"><svg class="ic"><use href="#i-settings"/></svg></span><span>Réglages</span>
         </button>
       </nav>
 
       <div class="sidebar-foot">
-        <div class="privacy"><svg class="ic sm"><use href="#i-shield"/></svg>Tout reste sur ton ordinateur</div>
+        <button class="update-pill" id="update-pill" type="button" hidden>
+          <svg class="ic"><use href="#i-download"/></svg><span><b>Nouvelle version</b><em id="update-text"></em></span>
+        </button>
+        <div class="me">
+          <button class="me-profile go" data-view="profile" type="button" title="Mon profil">
+            <span class="avatar me-avatar" id="me-avatar"></span>
+            <span class="me-text"><b id="me-name"></b><span class="me-sub" id="me-sub"></span></span>
+          </button>
+          <button class="me-gear go" data-view="settings" type="button" title="Réglages" aria-label="Réglages"><svg class="ic lg"><use href="#i-settings"/></svg></button>
+        </div>
       </div>
     </aside>
 
@@ -100,7 +102,7 @@
             <input id="url" type="text" spellcheck="false" autocomplete="off" placeholder="Colle un ou plusieurs liens" aria-label="Lien de la vidéo" />
             <span id="platform-badge" class="platform" hidden></span>
             <button id="paste" class="btn ghost sm" type="button" title="Coller depuis le presse-papiers">
-              <svg class="ic sm"><use href="#i-clipboard"/></svg>Coller
+              <svg class="ic sm"><use href="#i-clipboard"/></svg><span>Coller</span>
             </button>
             <button id="download-btn" class="btn primary" type="button">
               <svg class="ic"><use href="#i-download"/></svg>Télécharger
@@ -114,6 +116,8 @@
           <div class="composer-foot" id="composer-hint">Un lien collé n’importe où dans la fenêtre arrive ici</div>
         </div>
 
+        <div class="cols">
+        <div class="col-format">
         <h2 class="section-title">Format</h2>
         <div class="format-row" id="dl-format" role="radiogroup" aria-label="Format">
           <div class="seg" data-kind="video">
@@ -121,7 +125,7 @@
             <div class="seg-options">
               <button class="format-card" role="radio" data-v="mp4" aria-checked="true"><img src="img/f-mp4.webp" alt="" /><span class="ext">.mp4</span><span class="fdesc">Partout</span></button>
               <button class="format-card" role="radio" data-v="mov" aria-checked="false"><img src="img/f-mov.webp" alt="" /><span class="ext">.mov</span><span class="fdesc">Montage</span></button>
-              <button class="format-card" role="radio" data-v="mkv" aria-checked="false"><img src="img/f-mkv.webp" alt="" /><span class="ext">.mkv</span><span class="fdesc">Tout garder</span></button>
+              <button class="format-card" role="radio" data-v="mkv" aria-checked="false"><img src="img/f-mkv.webp" alt="" /><span class="ext">.mkv</span><span class="fdesc">Complet</span></button>
               <button class="format-card" role="radio" data-v="webm" aria-checked="false"><img src="img/f-webm.webp" alt="" /><span class="ext">.webm</span><span class="fdesc">Web</span></button>
             </div>
           </div>
@@ -142,7 +146,8 @@
             </div>
           </div>
         </div>
-
+        </div>
+        <div class="col-panel">
         <section class="fmt-panel" id="dl-panel" aria-live="polite">
           <div class="fmt-head">
             <img class="fmt-art" id="dl-art" alt="" />
@@ -152,7 +157,8 @@
           <div class="rows" id="dl-fields"></div>
           <p class="fmt-note" id="dl-note" hidden></p>
         </section>
-
+        </div>
+        <div class="col-common">
         <h2 class="section-title">Pour tous les formats</h2>
         <div class="panel-card rows">
           <div class="row">
@@ -172,6 +178,8 @@
             <input type="checkbox" class="switch" id="dl-playlist" />
           </label>
         </div>
+        </div>
+        </div>
       </section>
 
       <!-- Convertir -->
@@ -187,6 +195,8 @@
         </button>
         <ul id="file-list" class="file-list"></ul>
 
+        <div class="cols">
+        <div class="col-format">
         <h2 class="section-title">Convertir en</h2>
         <div class="format-groups" id="cv-format">
           <div class="fgroup" data-kind="image">
@@ -210,7 +220,8 @@
             <div class="chips"><button data-v="jpg" aria-pressed="false"><img src="img/f-jpg.webp" alt="" />.jpg</button><button data-v="png" aria-pressed="false"><img src="img/f-png.webp" alt="" />.png</button></div>
           </div>
         </div>
-
+        </div>
+        <div class="col-panel">
         <section class="fmt-panel" id="cv-panel" aria-live="polite">
           <div class="fmt-head">
             <img class="fmt-art" id="cv-art" alt="" />
@@ -220,7 +231,8 @@
           <div class="rows" id="cv-fields"></div>
           <p class="fmt-note" id="cv-note" hidden></p>
         </section>
-
+        </div>
+        <div class="col-common">
         <h2 class="section-title">Pour tous les formats</h2>
         <div class="panel-card rows">
           <div class="row">
@@ -231,6 +243,8 @@
             <div class="row-text"><b id="cv-clip-label">Passage</b><span id="cv-clip-hint"></span></div>
             <div class="clip-range"><input id="cv-start" class="mono" type="text" placeholder="0:00" aria-label="Début" /><span id="cv-clip-to">à</span><input id="cv-end" class="mono" type="text" placeholder="fin" aria-label="Fin" /></div>
           </div>
+        </div>
+        </div>
         </div>
 
         <div class="action-bar">
@@ -284,6 +298,8 @@
           <h1>Réglages</h1>
         </header>
 
+        <div class="set-cols">
+        <div class="set-files">
         <h2 class="section-title">Fichiers</h2>
         <div class="panel-card rows">
           <div class="row">
@@ -302,7 +318,8 @@
             <input type="checkbox" class="switch" id="set-next" />
           </label>
         </div>
-
+        </div>
+        <div class="set-backup">
         <h2 class="section-title">Sauvegarde</h2>
         <div class="panel-card rows">
           <div class="bk-banner">
@@ -335,7 +352,8 @@
             </div>
           </div>
         </div>
-
+        </div>
+        <div class="set-more">
         <h2 class="section-title">Comptes</h2>
         <div class="panel-card rows">
           <div class="row">
@@ -356,9 +374,11 @@
         <h2 class="section-title">Dépannage</h2>
         <div class="panel-card rows">
           <div class="row">
-            <div class="row-text"><b>Un site ne marche plus ?</b><span id="repair-hint">Konvert se met à jour tout seul chaque jour. Tu peux aussi forcer la mise à jour.</span></div>
+            <div class="row-text"><b>Un site ne marche plus ?</b><span id="repair-hint">Les téléchargements se réparent tout seuls chaque jour. Tu peux aussi le forcer.</span></div>
             <button class="btn ghost sm" id="update-ytdlp" type="button"><svg class="ic sm"><use href="#i-retry"/></svg><span>Mettre à jour</span></button>
           </div>
+        </div>
+        </div>
         </div>
         <p class="fine">Konvert ne contient ni pub ni traqueur. Télécharge uniquement des contenus que tu as le droit d’utiliser.</p>
       </section>

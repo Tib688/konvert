@@ -42,14 +42,16 @@
   let currentView = 'download';
 
   function moveIndicator() {
+    // Profil et Réglages sont dans la barre du bas : rien à surligner dans le menu
     const active = $(`.nav-item[data-view="${currentView}"]`);
-    $('.nav-indicator').style.transform = `translateY(${active.offsetTop}px)`;
+    $('.nav-indicator').classList.toggle('off', !active);
+    if (active) $('.nav-indicator').style.transform = `translateY(${active.offsetTop}px)`;
   }
 
   function showView(name, { animate = true } = {}) {
     if (name === currentView) return;
     currentView = name;
-    $$('.nav-item').forEach((b) => (b.dataset.view === name ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')));
+    $$('.go').forEach((b) => (b.dataset.view === name ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')));
     $$('.view').forEach((v) => {
       const on = v.dataset.view === name;
       v.hidden = !on;
@@ -66,7 +68,7 @@
     if (name === 'settings') refreshBackup();
   }
 
-  $$('.nav-item').forEach((b) => b.addEventListener('click', () => showView(b.dataset.view)));
+  $$('.go').forEach((b) => b.addEventListener('click', () => showView(b.dataset.view)));
   // Raccourcis clavier : pas d'animation, on bascule instantanément
   document.addEventListener('keydown', (e) => {
     if (!(IS_MAC ? e.metaKey : e.ctrlKey)) return;
@@ -833,6 +835,8 @@
     $('#p-bio').textContent = profile.bio || 'Ajoute une bio avec « Modifier le profil »';
     $('#p-bio').classList.toggle('placeholder', !profile.bio);
     paintAvatar($('#avatar'), profile.name, profile.avatar);
+    paintAvatar($('#me-avatar'), profile.name, profile.avatar);
+    $('#me-name').textContent = name;
   }
   let draftPhoto; // undefined : inchangée, null : retirée, {path,url} : nouvelle
   function openEdit() {
@@ -1106,6 +1110,20 @@
     renderProfile();
   }
   loadProfile();
+
+  // Sous le nom : la version, et si elle est à jour quand GitHub répond
+  async function checkVersion() {
+    const v = await k.appVersion();
+    const sub = $('#me-sub');
+    sub.classList.toggle('ok', !!v.latest && !v.newer);
+    sub.classList.toggle('new', v.newer);
+    sub.textContent = v.newer ? `Version ${v.current}` : v.latest ? `À jour · ${v.current}` : `Version ${v.current}`;
+    $('#update-pill').hidden = !v.newer;
+    $('#update-text').textContent = v.newer ? `Télécharger la ${v.latest}` : '';
+  }
+  $('#update-pill').addEventListener('click', () => k.openLink('https://github.com/Tib688/konvert/releases/latest'));
+  checkVersion();
+  setInterval(checkVersion, 6 * 3600 * 1000);
   refreshBackup().then((b) => {
     if (b.startup.error) toast('La sauvegarde automatique n’a pas pu se faire', 'err');
     else if (b.startup.updated) toast(`Konvert ${b.startup.version} est installé. Tes données sont sauvegardées`, 'ok');

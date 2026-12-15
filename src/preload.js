@@ -3,6 +3,7 @@ const { contextBridge, ipcRenderer, webUtils } = require('electron');
 // Exposé sous "konvert" : un nom propre évite tout conflit avec les variables du renderer
 contextBridge.exposeInMainWorld('konvert', {
   platform: process.platform,
+  appVersion: () => ipcRenderer.invoke('app:version'),
   getSettings: () => ipcRenderer.invoke('settings:get'),
   setSettings: (patch) => ipcRenderer.invoke('settings:set', patch),
   chooseFolder: () => ipcRenderer.invoke('dialog:folder'),

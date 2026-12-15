@@ -1,4 +1,5 @@
 const { app, BrowserWindow, ipcMain, dialog, shell, clipboard, protocol, net, Notification } = require('electron');
+const { isNewer } = require('./version');
 const crypto = require('crypto');
 const { pathToFileURL } = require('url');
 const path = require('path');
@@ -200,8 +201,8 @@ function createWindow() {
   win = new BrowserWindow({
     width: 1240,
     height: 800,
-    minWidth: 1000,
-    minHeight: 640,
+    minWidth: 720,
+    minHeight: 560,
     backgroundColor: '#0b0c0f',
     titleBarStyle: IS_MAC ? 'hiddenInset' : 'default',
     trafficLightPosition: { x: 18, y: 18 },
@@ -656,6 +657,22 @@ const attempt = (fn) => async (...a) => {
 /* ---------- IPC ---------- */
 
 ipcMain.handle('settings:get', () => settings);
+
+/* Version installée, et dernière version publiée (sans réponse de GitHub : on ne dit rien) */
+ipcMain.handle('app:version', async () => {
+  const current = app.getVersion();
+  try {
+    const res = await fetch('https://api.github.com/repos/Tib688/konvert/releases/latest', {
+      headers: { 'User-Agent': 'Konvert', Accept: 'application/vnd.github+json' },
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!res.ok) return { current, latest: null, newer: false };
+    const latest = String((await res.json()).tag_name || '').replace(/^v/, '');
+    return { current, latest: latest || null, newer: isNewer(latest, current) };
+  } catch {
+    return { current, latest: null, newer: false };
+  }
+});
 ipcMain.handle('settings:set', (_e, patch) => {
   settings = { ...settings, ...patch };
   saveSettings();
