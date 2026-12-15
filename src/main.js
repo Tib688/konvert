@@ -84,7 +84,10 @@ function readData(file, fromBackup) {
   } catch {
     try { fs.copyFileSync(file, `${file}.abime`); } catch { /* sans gravité */ }
     const last = backup.listBackups(BACKUP_DIR)[0];
-    return last ? fromBackup(backup.readBackup(path.join(BACKUP_DIR, last.id))) : null;
+    if (!last) return null;
+    const data = fromBackup(backup.readBackup(path.join(BACKUP_DIR, last.id)));
+    backup.writeSafe(file, JSON.stringify(data, null, 2)); // le fichier abîmé est réparé tout de suite
+    return data;
   }
 }
 
