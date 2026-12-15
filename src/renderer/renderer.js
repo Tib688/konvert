@@ -61,6 +61,7 @@
     moveIndicator();
     if (name === 'download') $('#url').focus();
     if (name === 'profile') renderLibrary();
+    if (name === 'settings') refreshBackup();
   }
 
   $$('.nav-item').forEach((b) => b.addEventListener('click', () => showView(b.dataset.view)));
@@ -73,6 +74,98 @@
       showView(view, { animate: false });
     }
   });
+
+  /* ---------- Fiche et réglages du format choisi ---------- */
+
+  const { FORMATS, fieldsFor, clean, estimateKbps } = window.KonvertFormats;
+  const formatOptions = {}; // « dl:mp3 » → réglages, retenus pour chaque format
+  const optionsOf = (ctx, fmt) => (formatOptions[`${ctx}:${fmt}`] ||= clean(fmt, ctx));
+  const saveTimers = {};
+  function saveOptions(ctx, fmt) {
+    const key = `${ctx}:${fmt}`;
+    clearTimeout(saveTimers[key]);
+    saveTimers[key] = setTimeout(() => k.formatSave(ctx, fmt, formatOptions[key]), 250);
+  }
+
+  const nb = (n, d = 0) => n.toLocaleString('fr-FR', { maximumFractionDigits: d });
+  function formatNote(ctx, fmt, opts) {
+    if (FORMATS[fmt].kind !== 'audio') return '';
+    const kbps = estimateKbps(fmt, opts);
+    const weight = kbps ? `Environ ${nb(kbps)} kbps, soit ${nb((kbps * 60) / 8 / 1000, 1)} Mo par minute de son. ` : '';
+    if (opts.bitrate === 'source') return 'Le fichier garde le débit du site, sans aucune perte.';
+    return weight + (ctx === 'dl'
+      ? 'Les sites comme YouTube envoient souvent autour de 130 à 160 kbps : un débit plus haut évite d’en perdre, mais n’ajoute pas de détails.'
+      : 'Le résultat ne peut pas être meilleur que le fichier de départ.');
+  }
+
+  function renderFormat(ctx, fmt) {
+    const f = FORMATS[fmt];
+    const opts = optionsOf(ctx, fmt);
+    const panel = $(`#${ctx}-panel`);
+    panel.dataset.kind = f.kind;
+    $(`#${ctx}-ext`).textContent = `.${fmt}`;
+    $(`#${ctx}-title`).textContent = f.title;
+    $(`#${ctx}-about`).textContent = f.about;
+    $(`#${ctx}-facts`).replaceChildren(...f.facts.map(([dt, dd]) => {
+      const d = document.createElement('div');
+      d.append(Object.assign(document.createElement('dt'), { textContent: dt }), Object.assign(document.createElement('dd'), { textContent: dd }));
+      return d;
+    }));
+
+    const rows = fieldsFor(fmt, ctx).map((fd) => {
+      const id = `${ctx}-o-${fd.id}`;
+      const row = document.createElement(fd.type === 'switch' ? 'label' : 'div');
+      row.className = 'row';
+      row.innerHTML = '<div class="row-text"><b></b><span></span></div>';
+      $('b', row).textContent = fd.label;
+      const hint = $('span', row);
+      let input;
+      if (fd.type === 'switch') {
+        input = Object.assign(document.createElement('input'), { type: 'checkbox', className: 'switch', checked: opts[fd.id] });
+        row.append(input);
+      } else if (fd.type === 'number') {
+        const box = document.createElement('div');
+        box.className = 'input-unit';
+        input = Object.assign(document.createElement('input'), { type: 'number', min: fd.min, max: fd.max, value: opts[fd.id], placeholder: 'Originale' });
+        box.append(input, Object.assign(document.createElement('em'), { textContent: fd.unit }));
+        row.append(box);
+      } else {
+        const box = document.createElement('div');
+        box.className = 'select';
+        input = document.createElement('select');
+        fd.options.forEach(([v, label]) => input.append(new Option(label, v)));
+        input.value = opts[fd.id];
+        box.append(input);
+        box.insertAdjacentHTML('beforeend', icon('chevron', 'ic sm'));
+        row.append(box);
+      }
+      input.id = id;
+      input.setAttribute('aria-label', fd.label);
+      const sync = () => {
+        hint.textContent = fd.type === 'select' ? fd.options.find(([v]) => v === input.value)[2] : fd.hint;
+      };
+      sync();
+      input.addEventListener(fd.type === 'number' ? 'input' : 'change', () => {
+        opts[fd.id] = fd.type === 'switch' ? input.checked : input.value;
+        sync();
+        refresh();
+        saveOptions(ctx, fmt);
+        if (ctx === 'dl') updateDownloadOptions();
+      });
+      // Un nombre hors limites est corrigé en sortant du champ
+      if (fd.type === 'number') input.addEventListener('blur', () => { input.value = opts[fd.id] = clean(fmt, ctx, opts)[fd.id]; });
+      return { fd, row };
+    });
+    // Certains réglages n'ont de sens qu'avec d'autres (pas de débit si le son est retiré…)
+    function refresh() {
+      rows.forEach(({ fd, row }) => (row.hidden = !!fd.when && !fd.when(opts)));
+      const note = formatNote(ctx, fmt, opts);
+      $(`#${ctx}-note`).textContent = note;
+      $(`#${ctx}-note`).hidden = !note;
+    }
+    $(`#${ctx}-fields`).replaceChildren(...rows.map((r) => r.row));
+    refresh();
+  }
 
   /* ---------- Télécharger ---------- */
 
@@ -102,6 +195,7 @@
     card.addEventListener('click', () => {
       dlFormat = card.dataset.v;
       $$('#dl-format .format-card').forEach((c) => c.setAttribute('aria-checked', String(c === card)));
+      renderFormat('dl', dlFormat);
       updateDownloadOptions();
     })
   );
@@ -110,12 +204,9 @@
   const isTikTok = (u) => /tiktok\.com/i.test(u);
 
   function updateDownloadOptions() {
-    const isVideo = dlFormat === 'mp4';
-    $('#video-quality-row').hidden = !isVideo;
-    $('#audio-quality-row').hidden = !(dlFormat === 'mp3' || dlFormat === 'm4a');
-    $('#compat-row').hidden = !isVideo;
-    $('#nowm-row').hidden = !isVideo;
-    $('#subs-row').hidden = !isVideo;
+    const isVideo = FORMATS[dlFormat].kind === 'video';
+    $('#dl-meta-hint').textContent = ['mp4', 'mp3', 'm4a', 'flac'].includes(dlFormat)
+      ? 'Ajoutés dans le fichier' : `Le titre est ajouté. Un .${dlFormat} ne prend pas la miniature`;
     $('#dl-name-ext').textContent = `.${dlFormat}`;
 
     const urls = parseUrls(urlInput.value);
@@ -138,14 +229,13 @@
     $('#dl-name-hint').textContent = urls.length > 1 ? 'Numéroté pour chaque lien : nom 1, nom 2…' : 'Vide : le titre de la vidéo';
     const hint = $('#composer-hint');
     if (urls.length > 1) hint.innerHTML = `<b>${urls.length} liens</b>, enregistrés en .${dlFormat}`;
-    else if (urls.some(isTikTok) && isVideo) hint.innerHTML = $('#dl-nowm').checked ? '<b>TikTok</b>, version sans filigrane si elle existe' : '<b>TikTok</b>, filigrane conservé';
+    else if (urls.some(isTikTok) && isVideo) hint.innerHTML = optionsOf('dl', dlFormat).nowm ? '<b>TikTok</b>, version sans filigrane si elle existe' : '<b>TikTok</b>, filigrane conservé';
     else if (urls.length) hint.innerHTML = `<b>Entrée</b> pour enregistrer en .${dlFormat}`;
     else hint.textContent = DEFAULT_HINT;
   }
 
   urlInput.addEventListener('input', updateDownloadOptions);
   urlInput.addEventListener('keydown', (e) => e.key === 'Enter' && startDownloads());
-  $('#dl-nowm').addEventListener('change', updateDownloadOptions);
 
   $('#paste').addEventListener('click', async () => {
     const text = (await k.readClipboard()).trim();
@@ -177,12 +267,9 @@
         filename: baseName ? (urls.length > 1 ? `${baseName} ${i + 1}` : baseName) : '',
         clipStart: $('#dl-from').value,
         clipEnd: $('#dl-to').value,
-        subtitles: dlFormat === 'mp4' && $('#dl-subs').checked,
         format: dlFormat,
-        quality: $('#dl-quality').value,
-        audioQuality: $('#dl-audio-quality').value,
-        noWatermark: isTikTok(url) && $('#dl-nowm').checked,
-        compat: $('#dl-compat').checked,
+        options: { ...optionsOf('dl', dlFormat) },
+        noWatermark: isTikTok(url) && !!optionsOf('dl', dlFormat).nowm,
         metadata: $('#dl-meta').checked,
         playlist: $('#dl-playlist').checked,
       });
@@ -198,26 +285,20 @@
 
   let files = [];
   let cvFormat = 'gif';
-  const VIDEO_OUT = ['mp4', 'mov', 'webm', 'mkv', 'avi'];
-  const ANIMATED_OUT = ['gif', 'webp'];
-  const IMAGE_OUT = ['jpg', 'png'];
-
   $$('#cv-format .chips button').forEach((b) =>
     b.addEventListener('click', () => {
       cvFormat = b.dataset.v;
       $$('#cv-format .chips button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+      renderFormat('cv', cvFormat);
       updateConvertOptions();
     })
   );
 
   function updateConvertOptions() {
-    const visual = [...VIDEO_OUT, ...ANIMATED_OUT, ...IMAGE_OUT].includes(cvFormat);
-    $$('[data-for="visual"]').forEach((el) => (el.hidden = !visual));
-    $$('[data-for="animated"]').forEach((el) => (el.hidden = !ANIMATED_OUT.includes(cvFormat)));
-    $$('[data-for="video"]').forEach((el) => (el.hidden = !VIDEO_OUT.includes(cvFormat)));
-    $$('[data-for="timed"]').forEach((el) => (el.hidden = IMAGE_OUT.includes(cvFormat)));
-    $('#cv-start-label').textContent = IMAGE_OUT.includes(cvFormat) ? 'Instant capturé' : 'Début';
-    $('#cv-width').placeholder = ANIMATED_OUT.includes(cvFormat) ? '480' : 'Originale';
+    const still = FORMATS[cvFormat].group === 'still';
+    $('#cv-clip-label').textContent = still ? 'Instant capturé' : 'Passage';
+    $('#cv-clip-hint').textContent = still ? 'Le moment de la vidéo à garder en image, par exemple 0:12' : 'Ne garder qu’une partie, par exemple de 0:05 à 0:12';
+    $('#cv-clip-to').hidden = $('#cv-end').hidden = still;
     $('#cv-name-ext').textContent = `.${cvFormat}`;
     $('#cv-name').placeholder = files.length > 1 ? 'Nom 1, nom 2…' : 'Nom d’origine';
 
@@ -283,12 +364,9 @@
         input,
         filename: baseName ? (files.length > 1 ? `${baseName} ${i + 1}` : baseName) : '',
         format: cvFormat,
-        quality: $('#cv-quality').value,
-        width: $('#cv-width').value,
-        fps: $('#cv-fps').value,
+        options: { ...optionsOf('cv', cvFormat) },
         start: $('#cv-start').value,
-        end: $('#cv-end').value,
-        mute: $('#cv-mute').checked,
+        end: FORMATS[cvFormat].group === 'still' ? '' : $('#cv-end').value,
       });
     });
     $('#cv-name').value = '';
@@ -867,6 +945,14 @@
     $('#set-next').checked = s.convertNextToSource;
     $('#set-cookies').value = s.cookiesBrowser || '';
     $('#set-notify').checked = s.notify !== false;
+    for (const key of Object.keys(formatOptions)) delete formatOptions[key];
+    for (const [key, v] of Object.entries(s.formatOptions || {})) {
+      const [ctx, fmt] = key.split(':');
+      if (FORMATS[fmt]) formatOptions[key] = clean(fmt, ctx, v);
+    }
+    renderFormat('dl', dlFormat);
+    renderFormat('cv', cvFormat);
+    updateDownloadOptions();
   }
 
   $('#change-out').addEventListener('click', async () => {
@@ -883,6 +969,108 @@
   $('#set-cookies').addEventListener('change', (e) => {
     k.setSettings({ cookiesBrowser: e.target.value });
     if (e.target.value) toast(`Cookies de ${e.target.selectedOptions[0].textContent} utilisés pour les prochains téléchargements`);
+  });
+
+  /* ---------- Sauvegarde ---------- */
+
+  const WHY = { update: 'mise à jour', daily: 'auto', manual: 'manuelle', restore: 'avant retour', export: 'fichier' };
+  const when = (t) => {
+    const d = new Date(t);
+    const days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(t).setHours(0, 0, 0, 0)) / 864e5);
+    const day = days === 0 ? 'aujourd’hui' : days === 1 ? 'hier' : d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' });
+    return `${day} à ${d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`;
+  };
+  const plural = (n, one, many) => `${nb(n)} ${n > 1 ? many : one}`;
+  let backupState = null;
+
+  async function refreshBackup() {
+    const b = (backupState = await k.backupStatus());
+    const last = b.list[0];
+    $('#bk-last').textContent = last
+      ? `Automatique chaque jour et à chaque nouvelle version. Dernière : ${when(last.createdAt)}`
+      : 'Automatique chaque jour et à chaque nouvelle version';
+    const chosen = $('#bk-list').value;
+    $('#bk-list').replaceChildren(...b.list.map((x) => new Option(`${when(x.createdAt)} · ${WHY[x.reason]}`, x.id)));
+    if (b.list.some((x) => x.id === chosen)) $('#bk-list').value = chosen;
+    $('#bk-restore-row').hidden = !b.list.length;
+    $('#bk-media-dir').hidden = $('#bk-media-off').hidden = !b.mediaDir;
+    $('#bk-media-dir').textContent = b.mediaDir;
+    if (!b.mediaBusy) {
+      $('#bk-media').disabled = false;
+      $('#bk-media').textContent = b.mediaDir ? 'Copier maintenant' : 'Choisir un dossier…';
+      $('#bk-media-hint').textContent = !b.mediaDir ? 'Copie aussi les fichiers sur un disque externe, une clé USB ou un dossier iCloud'
+        : b.mediaAt ? `Copiés ${when(b.mediaAt)}. Les nouveaux s’ajoutent chaque jour` : 'Pas encore copiés';
+    }
+    return b;
+  }
+
+  // Une action risquée demande un second clic sur le même bouton
+  function confirmClick(btn, label, action) {
+    const normal = btn.textContent;
+    let timer;
+    const reset = () => { clearTimeout(timer); delete btn.dataset.armed; btn.textContent = normal; };
+    btn.addEventListener('click', async () => {
+      if (!btn.dataset.armed) {
+        btn.dataset.armed = '1';
+        btn.textContent = label;
+        timer = setTimeout(reset, 4000);
+        return;
+      }
+      reset();
+      btn.disabled = true;
+      await action();
+      btn.disabled = false;
+    });
+  }
+
+  async function afterRestore(r) {
+    if (!r) return;
+    if (r.error) return toast(r.error, 'err');
+    await Promise.all([loadSettings(), refreshLibrary(), loadProfile(), refreshBackup()]);
+    const parts = [`Sauvegarde restaurée : ${plural(r.items, 'fichier', 'fichiers')} dans la bibliothèque`];
+    if (r.recovered) parts.push(`${plural(r.recovered, 'récupéré', 'récupérés')}`);
+    if (r.missing) parts.push(`${plural(r.missing, 'introuvable', 'introuvables')} sur cet ordinateur`);
+    toast(parts.join(', '), 'ok');
+  }
+
+  $('#bk-now').addEventListener('click', async () => {
+    const r = await k.backupNow();
+    if (r.error) return toast(`Sauvegarde impossible : ${r.error}`, 'err');
+    await refreshBackup();
+    toast('Sauvegarde faite', 'ok');
+  });
+  confirmClick($('#bk-restore'), 'Confirmer ?', async () => afterRestore(await k.backupRestore($('#bk-list').value)));
+  $('#bk-export').addEventListener('click', async () => {
+    const r = await k.backupExport();
+    if (r?.error) toast(`Export impossible : ${r.error}`, 'err');
+    else if (r) toast('Fichier de sauvegarde enregistré', 'ok');
+  });
+  $('#bk-import').addEventListener('click', async () => afterRestore(await k.backupImport()));
+  $('#bk-media-off').addEventListener('click', async () => {
+    await k.backupMediaDir(true);
+    await refreshBackup();
+    toast('Copie arrêtée. Les fichiers déjà copiés restent dans le dossier');
+  });
+  $('#bk-media').addEventListener('click', async () => {
+    if (!backupState?.mediaDir) {
+      const r = await k.backupMediaDir();
+      if (!r) return;
+      if (r.error) return toast(r.error, 'err');
+      await refreshBackup();
+    }
+    $('#bk-media').disabled = true;
+    $('#bk-media').textContent = 'Copie…';
+    const r = await k.backupMedia();
+    await refreshBackup();
+    if (r.error) return toast(r.error, 'err');
+    const bad = r.failed + r.missing;
+    toast(`${plural(r.copied, 'fichier copié', 'fichiers copiés')}, ${nb(r.kept)} déjà à jour${bad ? `, ${plural(bad, 'introuvable ou illisible', 'introuvables ou illisibles')}` : ''}`, r.failed ? 'err' : 'ok');
+  });
+  k.onBackup((p) => {
+    if (p.done >= p.total) return void setTimeout(refreshBackup, 100);
+    $('#bk-media').disabled = true;
+    $('#bk-media').textContent = 'Copie…';
+    $('#bk-media-hint').textContent = `${p.done + 1} sur ${p.total} : ${p.name}`;
   });
 
   /* ---------- Démarrage ---------- */
@@ -909,6 +1097,15 @@
   k.cleanupResult().then((list) => {
     if (list?.length) toast(list.length === 1 ? 'Ancienne version de Konvert mise à la corbeille' : `${list.length} anciennes versions de Konvert mises à la corbeille`, 'ok');
   });
-  k.profileGet().then((p) => { profile = { ...p, name: p.name || '', handle: p.handle || '', bio: p.bio || '' }; renderProfile(); });
+  async function loadProfile() {
+    const p = await k.profileGet();
+    profile = { ...p, name: p.name || '', handle: p.handle || '', bio: p.bio || '' };
+    renderProfile();
+  }
+  loadProfile();
+  refreshBackup().then((b) => {
+    if (b.startup.error) toast('La sauvegarde automatique n’a pas pu se faire', 'err');
+    else if (b.startup.updated) toast(`Konvert ${b.startup.version} est installé. Tes données sont sauvegardées`, 'ok');
+  });
   urlInput.focus();
 })();

@@ -116,66 +116,55 @@
 
         <h2 class="section-title">Format</h2>
         <div class="format-row" id="dl-format" role="radiogroup" aria-label="Format">
-          <div class="seg seg-video" data-kind="video">
+          <div class="seg" data-kind="video">
             <span class="seg-label">Vidéo</span>
-            <button class="format-card" role="radio" data-v="mp4" aria-checked="true"><span class="ext">.mp4</span><span class="fdesc">Image et son, jusqu’en 4K</span></button>
+            <div class="seg-options">
+              <button class="format-card" role="radio" data-v="mp4" aria-checked="true"><span class="ext">.mp4</span><span class="fdesc">Partout</span></button>
+              <button class="format-card" role="radio" data-v="mov" aria-checked="false"><span class="ext">.mov</span><span class="fdesc">Montage</span></button>
+              <button class="format-card" role="radio" data-v="mkv" aria-checked="false"><span class="ext">.mkv</span><span class="fdesc">Tout garder</span></button>
+              <button class="format-card" role="radio" data-v="webm" aria-checked="false"><span class="ext">.webm</span><span class="fdesc">Web</span></button>
+            </div>
           </div>
-          <div class="seg seg-audio" data-kind="audio">
-            <span class="seg-label">Audio seul</span>
+          <div class="seg" data-kind="audio">
+            <span class="seg-label">Son compressé</span>
             <div class="seg-options">
               <button class="format-card" role="radio" data-v="mp3" aria-checked="false"><span class="ext">.mp3</span><span class="fdesc">Partout</span></button>
-              <button class="format-card" role="radio" data-v="m4a" aria-checked="false"><span class="ext">.m4a</span><span class="fdesc">AAC</span></button>
-              <button class="format-card" role="radio" data-v="wav" aria-checked="false"><span class="ext">.wav</span><span class="fdesc">Brut</span></button>
-              <button class="format-card" role="radio" data-v="flac" aria-checked="false"><span class="ext">.flac</span><span class="fdesc">Sans perte</span></button>
+              <button class="format-card" role="radio" data-v="m4a" aria-checked="false"><span class="ext">.m4a</span><span class="fdesc">Apple</span></button>
+              <button class="format-card" role="radio" data-v="opus" aria-checked="false"><span class="ext">.opus</span><span class="fdesc">Moderne</span></button>
+              <button class="format-card" role="radio" data-v="ogg" aria-checked="false"><span class="ext">.ogg</span><span class="fdesc">Jeux</span></button>
+            </div>
+          </div>
+          <div class="seg seg-narrow" data-kind="audio">
+            <span class="seg-label">Son sans perte</span>
+            <div class="seg-options">
+              <button class="format-card" role="radio" data-v="flac" aria-checked="false"><span class="ext">.flac</span><span class="fdesc">Archive</span></button>
+              <button class="format-card" role="radio" data-v="wav" aria-checked="false"><span class="ext">.wav</span><span class="fdesc">Studio</span></button>
             </div>
           </div>
         </div>
 
-        <h2 class="section-title">Options</h2>
+        <section class="fmt-panel" id="dl-panel" aria-live="polite">
+          <div class="fmt-head">
+            <span class="fmt-ext mono" id="dl-ext"></span>
+            <div class="fmt-text"><b id="dl-title"></b><p id="dl-about"></p></div>
+          </div>
+          <dl class="fmt-facts" id="dl-facts"></dl>
+          <div class="rows" id="dl-fields"></div>
+          <p class="fmt-note" id="dl-note" hidden></p>
+        </section>
+
+        <h2 class="section-title">Pour tous les formats</h2>
         <div class="panel-card rows">
           <div class="row">
             <div class="row-text"><b>Nom du fichier</b><span id="dl-name-hint">Vide : le titre de la vidéo</span></div>
             <div class="name-input"><input id="dl-name" type="text" spellcheck="false" placeholder="Titre de la vidéo" /><span class="mono" id="dl-name-ext">.mp4</span></div>
           </div>
-          <div class="row" id="video-quality-row">
-            <div class="row-text"><b>Qualité vidéo</b><span>La meilleure disponible si celle-ci n’existe pas</span></div>
-            <div class="select"><select id="dl-quality">
-              <option value="best">Meilleure</option>
-              <option value="2160">4K · 2160p</option>
-              <option value="1440">1440p</option>
-              <option value="1080">1080p</option>
-              <option value="720">720p</option>
-              <option value="480">480p</option>
-              <option value="360">360p</option>
-            </select><svg class="ic sm"><use href="#i-chevron"/></svg></div>
-          </div>
-          <div class="row" id="audio-quality-row" hidden>
-            <div class="row-text"><b>Qualité audio</b><span id="aq-hint">320 kbps, c’est le maximum du MP3. Pour plus, choisis .flac ou .wav</span></div>
-            <div class="select"><select id="dl-audio-quality">
-              <option value="320K">320 kbps</option>
-              <option value="256K">256 kbps</option>
-              <option value="192K">192 kbps</option>
-              <option value="128K">128 kbps</option>
-            </select><svg class="ic sm"><use href="#i-chevron"/></svg></div>
-          </div>
           <div class="row">
             <div class="row-text"><b>Passage</b><span>Ne garder qu’une partie, par exemple de 1:20 à 2:05</span></div>
             <div class="clip-range"><input id="dl-from" class="mono" type="text" placeholder="0:00" aria-label="Début" /><span>à</span><input id="dl-to" class="mono" type="text" placeholder="fin" aria-label="Fin" /></div>
           </div>
-          <label class="row" id="nowm-row">
-            <div class="row-text"><b>Sans filigrane</b><span>Pour les liens TikTok, quand la plateforme le propose</span></div>
-            <input type="checkbox" class="switch" id="dl-nowm" checked />
-          </label>
-          <label class="row" id="compat-row">
-            <div class="row-text"><b>Compatibilité maximale</b><span>H.264, lisible sur iPhone, QuickTime et Windows</span></div>
-            <input type="checkbox" class="switch" id="dl-compat" checked />
-          </label>
-          <label class="row" id="subs-row">
-            <div class="row-text"><b>Sous-titres</b><span>Français ou anglais, intégrés à la vidéo s’ils existent</span></div>
-            <input type="checkbox" class="switch" id="dl-subs" />
-          </label>
           <label class="row">
-            <div class="row-text"><b>Titre et miniature</b><span>Ajoutés dans le fichier</span></div>
+            <div class="row-text"><b>Titre et miniature</b><span id="dl-meta-hint">Ajoutés dans le fichier</span></div>
             <input type="checkbox" class="switch" id="dl-meta" checked />
           </label>
           <label class="row">
@@ -201,57 +190,47 @@
         <h2 class="section-title">Convertir en</h2>
         <div class="format-groups" id="cv-format">
           <div class="fgroup" data-kind="image">
-            <div class="fgroup-head">Animé</div>
+            <div class="fgroup-head">Image animée</div>
             <div class="chips"><button data-v="gif" aria-pressed="true">.gif</button><button data-v="webp" aria-pressed="false">.webp</button></div>
           </div>
           <div class="fgroup" data-kind="video">
             <div class="fgroup-head">Vidéo</div>
-            <div class="chips"><button data-v="mp4" aria-pressed="false">.mp4</button><button data-v="mov" aria-pressed="false">.mov</button><button data-v="webm" aria-pressed="false">.webm</button><button data-v="mkv" aria-pressed="false">.mkv</button><button data-v="avi" aria-pressed="false">.avi</button></div>
+            <div class="chips"><button data-v="mp4" aria-pressed="false">.mp4</button><button data-v="mov" aria-pressed="false">.mov</button><button data-v="mkv" aria-pressed="false">.mkv</button><button data-v="webm" aria-pressed="false">.webm</button><button data-v="avi" aria-pressed="false">.avi</button></div>
           </div>
           <div class="fgroup" data-kind="audio">
-            <div class="fgroup-head">Audio</div>
-            <div class="chips"><button data-v="mp3" aria-pressed="false">.mp3</button><button data-v="m4a" aria-pressed="false">.m4a</button><button data-v="wav" aria-pressed="false">.wav</button><button data-v="flac" aria-pressed="false">.flac</button><button data-v="ogg" aria-pressed="false">.ogg</button><button data-v="opus" aria-pressed="false">.opus</button></div>
+            <div class="fgroup-head">Son compressé</div>
+            <div class="chips"><button data-v="mp3" aria-pressed="false">.mp3</button><button data-v="m4a" aria-pressed="false">.m4a</button><button data-v="opus" aria-pressed="false">.opus</button><button data-v="ogg" aria-pressed="false">.ogg</button></div>
+          </div>
+          <div class="fgroup" data-kind="audio">
+            <div class="fgroup-head">Son sans perte</div>
+            <div class="chips"><button data-v="flac" aria-pressed="false">.flac</button><button data-v="wav" aria-pressed="false">.wav</button></div>
           </div>
           <div class="fgroup" data-kind="image">
-            <div class="fgroup-head">Image</div>
+            <div class="fgroup-head">Image fixe</div>
             <div class="chips"><button data-v="jpg" aria-pressed="false">.jpg</button><button data-v="png" aria-pressed="false">.png</button></div>
           </div>
         </div>
 
-        <h2 class="section-title">Réglages de sortie</h2>
-        <div class="panel-card fields">
-          <label class="field field-wide">
-            <span>Nom du fichier</span>
+        <section class="fmt-panel" id="cv-panel" aria-live="polite">
+          <div class="fmt-head">
+            <span class="fmt-ext mono" id="cv-ext"></span>
+            <div class="fmt-text"><b id="cv-title"></b><p id="cv-about"></p></div>
+          </div>
+          <dl class="fmt-facts" id="cv-facts"></dl>
+          <div class="rows" id="cv-fields"></div>
+          <p class="fmt-note" id="cv-note" hidden></p>
+        </section>
+
+        <h2 class="section-title">Pour tous les formats</h2>
+        <div class="panel-card rows">
+          <div class="row">
+            <div class="row-text"><b>Nom du fichier</b><span>Vide : le nom d’origine</span></div>
             <div class="name-input"><input id="cv-name" type="text" spellcheck="false" placeholder="Nom d’origine" /><span class="mono" id="cv-name-ext">.gif</span></div>
-          </label>
-          <label class="field">
-            <span>Qualité</span>
-            <div class="select"><select id="cv-quality">
-              <option value="high">Haute</option>
-              <option value="medium" selected>Équilibrée</option>
-              <option value="low">Légère</option>
-            </select><svg class="ic sm"><use href="#i-chevron"/></svg></div>
-          </label>
-          <label class="field" data-for="visual">
-            <span>Largeur</span>
-            <div class="input-unit"><input id="cv-width" type="number" min="16" step="2" placeholder="Originale" /><em>px</em></div>
-          </label>
-          <label class="field" data-for="animated">
-            <span>Images / s</span>
-            <div class="input-unit"><input id="cv-fps" type="number" min="1" max="60" value="15" /><em>i/s</em></div>
-          </label>
-          <label class="field">
-            <span id="cv-start-label">Début</span>
-            <input id="cv-start" type="text" placeholder="0:00" />
-          </label>
-          <label class="field" data-for="timed">
-            <span>Fin</span>
-            <input id="cv-end" type="text" placeholder="Fin" />
-          </label>
-          <label class="field field-switch" data-for="video">
-            <span>Retirer le son</span>
-            <input type="checkbox" class="switch" id="cv-mute" />
-          </label>
+          </div>
+          <div class="row">
+            <div class="row-text"><b id="cv-clip-label">Passage</b><span id="cv-clip-hint"></span></div>
+            <div class="clip-range"><input id="cv-start" class="mono" type="text" placeholder="0:00" aria-label="Début" /><span id="cv-clip-to">à</span><input id="cv-end" class="mono" type="text" placeholder="fin" aria-label="Fin" /></div>
+          </div>
         </div>
 
         <div class="action-bar">
@@ -321,6 +300,35 @@
             <div class="row-text"><b>Conversions à côté de l’original</b><span>Sinon dans le dossier des téléchargements</span></div>
             <input type="checkbox" class="switch" id="set-next" />
           </label>
+        </div>
+
+        <h2 class="section-title">Sauvegarde</h2>
+        <div class="panel-card rows">
+          <div class="row">
+            <div class="row-text"><b>Profil, réglages et bibliothèque</b><span id="bk-last"></span></div>
+            <button class="btn ghost sm" id="bk-now" type="button">Sauvegarder maintenant</button>
+          </div>
+          <div class="row">
+            <div class="row-text"><b>Vidéos et sons de ta bibliothèque</b><span id="bk-media-hint"></span><span class="path" id="bk-media-dir" hidden></span></div>
+            <div class="row-actions">
+              <button class="btn ghost xs" id="bk-media-off" type="button" hidden>Arrêter</button>
+              <button class="btn ghost sm" id="bk-media" type="button">Choisir un dossier…</button>
+            </div>
+          </div>
+          <div class="row" id="bk-restore-row">
+            <div class="row-text"><b>Revenir en arrière</b><span id="bk-restore-hint">Remet le profil, les réglages et la bibliothèque de cette date</span></div>
+            <div class="row-actions">
+              <div class="select"><select id="bk-list" aria-label="Sauvegarde à remettre"></select><svg class="ic sm"><use href="#i-chevron"/></svg></div>
+              <button class="btn ghost sm" id="bk-restore" type="button">Restaurer</button>
+            </div>
+          </div>
+          <div class="row">
+            <div class="row-text"><b>Changer d’ordinateur</b><span>Exporte le profil, les réglages et la liste de la bibliothèque dans un fichier. Les vidéos se copient avec l’option au-dessus</span></div>
+            <div class="row-actions">
+              <button class="btn ghost sm" id="bk-import" type="button">Ouvrir…</button>
+              <button class="btn ghost sm" id="bk-export" type="button">Exporter…</button>
+            </div>
+          </div>
         </div>
 
         <h2 class="section-title">Comptes</h2>
@@ -422,6 +430,7 @@
   <div id="drop-overlay" class="drop-overlay" aria-hidden="true">
     <div class="drop-card"><svg class="ic lg"><use href="#i-upload"/></svg>Lâche pour convertir</div>
   </div>
+  <script src="../formats.js"></script>
   <script src="renderer.js"></script>
 </body>
 </html>

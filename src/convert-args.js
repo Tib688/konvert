@@ -1,4 +1,5 @@
 // Construit la ligne de commande ffmpeg pour chaque format de sortie
+const { clean } = require('./formats');
 
 function parseTime(t) {
   if (t === undefined || t === null || String(t).trim() === '') return null;
@@ -7,79 +8,208 @@ function parseTime(t) {
   return parts.reduce((acc, v) => acc * 60 + v, 0);
 }
 
-const CRF = { high: 20, medium: 25, low: 31 };
+// Lit ce que ffmpeg dit d'un fichier (« ffmpeg -i ») : codecs, fréquence, canaux
+function parseProbe(text) {
+  const info = { vcodec: null, acodec: null, rate: 0, channels: 0 };
+  for (const line of String(text).split(/\r?\n/)) {
+    const v = /Stream #\S+.*?: Video: (\w+)/.exec(line);
+    if (v && !info.vcodec && !/attached pic/.test(line)) info.vcodec = v[1];
+    const a = /Stream #\S+.*?: Audio: (\w+).*?, (\d+) Hz, ([^,]+)/.exec(line);
+    if (a && !info.acodec) {
+      info.acodec = a[1];
+      info.rate = +a[2];
+      const lay = a[3].trim();
+      info.channels = /^mono/.test(lay) ? 1 : /^stereo|^2 chan/.test(lay) ? 2 : /^(\d+) chan/.test(lay) ? +/^(\d+)/.exec(lay)[1] : 6;
+    }
+  }
+  return info;
+}
 
-function buildConvertArgs(o, output) {
+const CRF = {
+  h264: { max: 16, high: 20, medium: 25, low: 31 },
+  h265: { max: 18, high: 22, medium: 27, low: 33 },
+  vp9: { max: 20, high: 28, medium: 33, low: 39 },
+  av1: { max: 20, high: 28, medium: 35, low: 43 },
+};
+const PRESET = { fast: 'veryfast', balanced: 'medium', slow: 'slow' };
+
+/* ---------- Son ---------- */
+
+function audioArgs(fmt, o, src) {
+  const a = [];
+  const filters = [];
+  let ch = o.channels === 'auto' ? 0 : +o.channels;
+  let hz = !o.rate || o.rate === 'auto' ? 0 : +o.rate;
+  const untouched = !ch && !hz && !o.normalize;
+
+  // Garder le son d'origine : simple copie si le codec est déjà le bon
+  if (o.bitrate === 'source') {
+    if (untouched && src.acodec === { m4a: 'aac', opus: 'opus' }[fmt]) return ['-c:a', 'copy'];
+    o = { ...o, bitrate: fmt === 'opus' ? '256' : '320' };
+  }
+
+  // loudnorm travaille en 192 kHz : on revient ensuite à une fréquence normale
+  if (o.normalize) {
+    filters.push('loudnorm=I=-14:TP=-1.5:LRA=11');
+    if (!hz) hz = src.rate || 48000;
+  }
+
+  const lossy = ['mp3', 'm4a', 'opus', 'ogg'].includes(fmt) && o.bitrate !== 'alac';
+  if (!ch && lossy && src.channels > 2) ch = 2;
+  if (lossy && hz > 48000) hz = 48000;
+  if (lossy && !hz && src.rate > 48000) hz = 48000;
+  const n = parseInt(o.bitrate, 10) || 0;
+
+  switch (fmt) {
+    case 'mp3':
+      a.push('-c:a', 'libmp3lame');
+      if (o.bitrate === 'v0') a.push('-q:a', '0');
+      else {
+        a.push('-b:a', `${n}k`);
+        // En dessous de 32 kHz, le MP3 est limité à 160 kbps
+        if (n > 160 && (hz || src.rate || 48000) < 32000) hz = 44100;
+      }
+      break;
+    case 'm4a':
+      if (o.bitrate === 'alac') a.push('-c:a', 'alac');
+      else {
+        a.push('-c:a', 'aac', '-b:a', `${n}k`);
+        // L'AAC limite le débit par canal et par fréquence
+        if (n > 256 && !ch && src.channels === 1) ch = 2;
+        if (n > 256 && (hz || src.rate || 48000) < 44100) hz = 48000;
+      }
+      break;
+    case 'opus': {
+      if (n > 256 && !ch && src.channels === 1) ch = 2;
+      a.push('-c:a', 'libopus', '-b:a', `${ch === 1 ? Math.min(n, 256) : n}k`);
+      if (n >= 448 && ch !== 1) a.push('-vbr', 'off');
+      hz = 48000;
+      break;
+    }
+    case 'ogg':
+      a.push('-c:a', 'libvorbis', '-q:a', o.bitrate);
+      break;
+    case 'flac':
+      a.push('-c:a', 'flac', '-compression_level', '8');
+      if (o.depth === '24') a.push('-sample_fmt', 's32', '-bits_per_raw_sample', '24');
+      else a.push('-sample_fmt', 's16');
+      break;
+    case 'wav':
+      a.push('-c:a', { 16: 'pcm_s16le', 24: 'pcm_s24le', 32: 'pcm_f32le' }[o.depth]);
+      break;
+  }
+  if (filters.length) a.push('-af', filters.join(','));
+  if (hz) a.push('-ar', String(hz));
+  if (ch) a.push('-ac', String(ch));
+  return a;
+}
+
+/* ---------- Image ---------- */
+
+function videoArgs(codec, o, env) {
+  const q = o.quality || 'high';
+  switch (codec) {
+    case 'copy':
+      return ['-c:v', 'copy'];
+    case 'h265':
+      return ['-c:v', 'libx265', '-preset', PRESET[o.speed] || 'veryfast', '-crf', String(CRF.h265[q]), '-pix_fmt', 'yuv420p', '-x265-params', 'log-level=error'];
+    case 'prores':
+    case 'prores_hq':
+      return ['-c:v', 'prores_ks', '-profile:v', codec === 'prores' ? '2' : '3', '-vendor', 'apl0', '-pix_fmt', 'yuv422p10le'];
+    case 'vp9':
+      return ['-c:v', 'libvpx-vp9', '-b:v', '0', '-crf', String(CRF.vp9[q]), '-row-mt', '1', '-deadline', 'good', '-cpu-used', '4', '-pix_fmt', 'yuv420p'];
+    case 'av1':
+      return env.svtav1 === false
+        ? ['-c:v', 'libaom-av1', '-b:v', '0', '-crf', String(CRF.av1[q]), '-cpu-used', '8', '-row-mt', '1', '-pix_fmt', 'yuv420p']
+        : ['-c:v', 'libsvtav1', '-preset', '8', '-crf', String(CRF.av1[q]), '-pix_fmt', 'yuv420p'];
+    default:
+      return ['-c:v', 'libx264', '-preset', PRESET[o.speed] || 'veryfast', '-crf', String(CRF.h264[q]), '-pix_fmt', 'yuv420p'];
+  }
+}
+
+const FFNAME = { h264: 'h264', h265: 'hevc', vp9: 'vp9', av1: 'av1' };
+
+/**
+ * o : { input, format, start, end, options, cover }
+ * src : résultat de parseProbe ; env : { svtav1 }
+ * ctx : 'cv' (conversion) ou 'dl' (mise au format d'un téléchargement)
+ */
+function buildConvertArgs(o, output, src = {}, env = {}, ctx = 'cv') {
+  const opt = clean(o.format, ctx, o.options);
   const start = parseTime(o.start);
   const end = parseTime(o.end);
   const args = ['-hide_banner', '-y', '-nostats', '-progress', 'pipe:1'];
   if (start) args.push('-ss', String(start));
   args.push('-i', o.input);
+  if (o.cover) args.push('-i', o.cover);
   if (end && end > (start || 0)) args.push('-t', String(end - (start || 0)));
 
-  const width = parseInt(o.width, 10);
-  const scale = width > 0 ? `scale=${width}:-2:flags=lanczos` : null;
-  const fps = parseInt(o.fps, 10) || 15;
-  const q = o.quality || 'medium';
-  const vf = (...f) => f.filter(Boolean).join(',');
+  const width = parseInt(opt.width, 10);
+  const byWidth = width > 0 ? `scale=${width}:-2:flags=lanczos` : null;
+  const byHeight = opt.height && opt.height !== 'auto' ? `scale=-2:'min(ih,${opt.height})':flags=lanczos` : null;
+  // Certains encodeurs refusent une image de dimensions impaires
+  const even = 'scale=trunc(iw/2)*2:trunc(ih/2)*2';
 
   switch (o.format) {
     case 'gif': {
-      const colors = { high: 256, medium: 192, low: 96 }[q];
-      const s = scale || 'scale=480:-2:flags=lanczos';
+      const chain = [`fps=${opt.cvfps || 15}`, byWidth].filter(Boolean).join(',');
+      const dither = opt.dither === 'bayer' ? 'bayer:bayer_scale=5' : opt.dither;
       args.push('-filter_complex',
-        `[0:v]fps=${fps},${s},split[a][b];[a]palettegen=max_colors=${colors}:stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=5:diff_mode=rectangle`,
-        '-loop', '0', '-an');
+        `[0:v]${chain},split[a][b];[a]palettegen=max_colors=${opt.colors}:stats_mode=diff[p];[b][p]paletteuse=dither=${dither}:diff_mode=rectangle`,
+        '-loop', opt.loop === 'once' ? '-1' : '0', '-an');
       break;
     }
     case 'webp':
-      args.push('-vf', vf(`fps=${fps}`, scale || 'scale=480:-2:flags=lanczos'),
-        '-q:v', String({ high: 85, medium: 70, low: 50 }[q]), '-loop', '0', '-an');
+      args.push('-vf', [`fps=${opt.cvfps || 15}`, byWidth].filter(Boolean).join(','), '-c:v', 'libwebp_anim');
+      if (opt.imgq === 'lossless') args.push('-lossless', '1');
+      else args.push('-q:v', opt.imgq);
+      args.push('-loop', opt.loop === 'once' ? '1' : '0', '-an');
       break;
     case 'mp4':
     case 'mov':
     case 'mkv':
-      if (scale) args.push('-vf', scale);
-      args.push('-c:v', 'libx264', '-preset', 'veryfast', '-crf', String(CRF[q]), '-pix_fmt', 'yuv420p');
-      if (o.mute) args.push('-an');
-      else args.push('-c:a', 'aac', '-b:a', '192k');
-      if (o.format !== 'mkv') args.push('-movflags', '+faststart');
-      break;
     case 'webm':
-      if (scale) args.push('-vf', scale);
-      args.push('-c:v', 'libvpx-vp9', '-b:v', '0', '-crf', String(CRF[q] + 8), '-row-mt', '1', '-deadline', 'good', '-cpu-used', '4');
-      if (o.mute) args.push('-an');
-      else args.push('-c:a', 'libopus', '-b:a', '160k');
+    case 'avi': {
+      const codec = o.format === 'avi' ? 'mpeg4' : opt.codec;
+      // Téléchargement déjà au bon codec : on copie l'image au lieu de la réencoder
+      const copyVideo = codec === 'copy' || (ctx === 'dl' && src.vcodec && FFNAME[codec] === src.vcodec);
+      args.push('-map', '0:v:0', '-map', '0:a:0?');
+      if (copyVideo) args.push('-c:v', 'copy');
+      else if (codec === 'mpeg4') args.push('-c:v', 'mpeg4', '-q:v', String({ max: 2, high: 3, medium: 5, low: 9 }[opt.quality]), '-pix_fmt', 'yuv420p');
+      else args.push(...videoArgs(codec, opt, env));
+      if (codec === 'h265' || (copyVideo && src.vcodec === 'hevc')) if (o.format !== 'mkv') args.push('-tag:v', 'hvc1');
+      if (!copyVideo) {
+        const f = [opt.cvfps && opt.cvfps !== 'auto' ? `fps=${opt.cvfps}` : null, byHeight || even].filter(Boolean);
+        args.push('-vf', f.join(','));
+      }
+      const okAudio = { webm: ['opus', 'vorbis'], mov: ['aac', 'alac', 'mp3'] }[o.format] || [];
+      const kb = `${parseInt(opt.sound, 10) || 192}k`;
+      if (codec === 'copy') args.push('-c:a', 'copy');
+      else if (opt.sound === 'none') args.push('-an');
+      else if (ctx === 'dl' && okAudio.includes(src.acodec)) args.push('-c:a', 'copy');
+      else if (/^prores/.test(codec)) args.push('-c:a', 'pcm_s16le');
+      else if (o.format === 'webm') args.push('-c:a', 'libopus', '-b:a', kb, '-ac', '2');
+      else if (o.format === 'avi') args.push('-c:a', 'libmp3lame', '-b:a', kb, '-ac', '2');
+      else args.push('-c:a', 'aac', '-b:a', kb);
+      if (['mp4', 'mov'].includes(o.format)) args.push('-movflags', '+faststart');
       break;
-    case 'avi':
-      if (scale) args.push('-vf', scale);
-      args.push('-c:v', 'mpeg4', '-q:v', String({ high: 3, medium: 5, low: 9 }[q]));
-      if (o.mute) args.push('-an');
-      else args.push('-c:a', 'libmp3lame', '-b:a', '192k');
-      break;
+    }
     case 'mp3':
-      args.push('-vn', '-c:a', 'libmp3lame', '-b:a', { high: '320k', medium: '192k', low: '128k' }[q]);
-      break;
     case 'm4a':
-      args.push('-vn', '-c:a', 'aac', '-b:a', { high: '256k', medium: '192k', low: '128k' }[q]);
-      break;
-    case 'wav':
-      args.push('-vn', '-c:a', 'pcm_s16le');
-      break;
-    case 'flac':
-      args.push('-vn', '-c:a', 'flac');
-      break;
-    case 'ogg':
-      args.push('-vn', '-c:a', 'libvorbis', '-q:a', { high: '8', medium: '5', low: '3' }[q]);
-      break;
     case 'opus':
-      args.push('-vn', '-c:a', 'libopus', '-b:a', { high: '192k', medium: '128k', low: '96k' }[q]);
+    case 'ogg':
+    case 'flac':
+    case 'wav':
+      args.push('-map', '0:a:0');
+      if (o.cover && ['mp3', 'm4a', 'flac'].includes(o.format)) args.push('-map', '1:v:0', '-c:v', 'mjpeg', '-disposition:v:0', 'attached_pic');
+      args.push(...audioArgs(o.format, opt, src));
+      if (o.format === 'mp3') args.push('-id3v2_version', '3');
       break;
     case 'jpg':
     case 'png':
-      args.push('-frames:v', '1');
-      if (scale) args.push('-vf', scale);
-      if (o.format === 'jpg') args.push('-q:v', '2');
+      args.push('-frames:v', '1', '-update', '1');
+      if (byWidth) args.push('-vf', byWidth);
+      if (o.format === 'jpg') args.push('-q:v', opt.imgq, '-qmin', '1');
       break;
     default:
       throw new Error(`Format non pris en charge : ${o.format}`);
@@ -88,4 +218,4 @@ function buildConvertArgs(o, output) {
   return { args, start, end };
 }
 
-module.exports = { buildConvertArgs, parseTime };
+module.exports = { buildConvertArgs, parseTime, parseProbe };

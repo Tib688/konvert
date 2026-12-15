@@ -5,7 +5,10 @@ const path = require('path');
 const fs = require('fs');
 const { spawn } = require('child_process');
 const { cleanOldVersions } = require('./cleanup');
-const { buildConvertArgs } = require('./convert-args');
+const os = require('os');
+const { buildConvertArgs, parseProbe } = require('./convert-args');
+const formats = require('./formats');
+const backup = require('./backup');
 
 const IS_WIN = process.platform === 'win32';
 const IS_MAC = process.platform === 'darwin';
@@ -22,6 +25,7 @@ const YTDLP_URL = 'https://github.com/yt-dlp/yt-dlp/releases/latest/download/' +
 
 const SETTINGS_FILE = path.join(app.getPath('userData'), 'settings.json');
 const LIBRARY_FILE = path.join(app.getPath('userData'), 'library.json');
+const BACKUP_DIR = path.join(app.getPath('userData'), 'backups');
 const THUMB_DIR = path.join(app.getPath('userData'), 'thumbs');
 
 // Aperçus : le renderer ne lit jamais le disque directement. Il demande une adresse
@@ -55,6 +59,10 @@ const DEFAULT_SETTINGS = {
   profileBio: '',
   profileAvatar: '',
   notify: true,
+  formatOptions: {}, // réglages choisis pour chaque format
+  lastVersion: '',
+  mediaBackupDir: '', // dossier où copier aussi les vidéos et les sons
+  mediaBackupAt: 0,
 };
 
 let win;
@@ -63,17 +71,40 @@ const jobs = new Map(); // id -> ChildProcess
 const cancelledEarly = new Set(); // annulés avant le lancement du processus
 let jobCounter = 0;
 
-function loadSettings() {
+// Lit un fichier de données. S'il est abîmé, repart de la dernière sauvegarde au lieu de tout perdre.
+function readData(file, fromBackup) {
+  let text;
   try {
-    return { ...DEFAULT_SETTINGS, ...JSON.parse(fs.readFileSync(SETTINGS_FILE, 'utf8')) };
+    text = fs.readFileSync(file, 'utf8');
   } catch {
-    return { ...DEFAULT_SETTINGS };
+    return null; // premier lancement
+  }
+  try {
+    return JSON.parse(text);
+  } catch {
+    try { fs.copyFileSync(file, `${file}.abime`); } catch { /* sans gravité */ }
+    const last = backup.listBackups(BACKUP_DIR)[0];
+    return last ? fromBackup(backup.readBackup(path.join(BACKUP_DIR, last.id))) : null;
   }
 }
 
+function loadSettings() {
+  const data = readData(SETTINGS_FILE, (b) => {
+    const s = { ...b.settings, mediaBackupDir: b.mediaBackupDir };
+    if (b.avatar) s.profileAvatar = writeAvatar(b.avatar);
+    return s;
+  });
+  return { ...DEFAULT_SETTINGS, ...data };
+}
+
+function writeAvatar(buf) {
+  const out = path.join(app.getPath('userData'), `avatar-${Date.now()}.jpg`);
+  backup.writeSafe(out, buf);
+  return out;
+}
+
 function saveSettings() {
-  fs.mkdirSync(path.dirname(SETTINGS_FILE), { recursive: true });
-  fs.writeFileSync(SETTINGS_FILE, JSON.stringify(settings, null, 2));
+  backup.writeSafe(SETTINGS_FILE, JSON.stringify(settings, null, 2));
 }
 
 function send(channel, payload) {
@@ -112,18 +143,13 @@ function notifyDone(j) {
 /* ---------- Bibliothèque (Profil) ---------- */
 
 function loadLibrary() {
-  try {
-    const items = JSON.parse(fs.readFileSync(LIBRARY_FILE, 'utf8'));
-    return Array.isArray(items) ? items : [];
-  } catch {
-    return [];
-  }
+  const items = readData(LIBRARY_FILE, (b) => b.library);
+  return Array.isArray(items) ? items : [];
 }
 let library = loadLibrary();
 library.forEach((it) => allowFile(it.file));
 function saveLibrary() {
-  fs.mkdirSync(path.dirname(LIBRARY_FILE), { recursive: true });
-  fs.writeFileSync(LIBRARY_FILE, JSON.stringify(library, null, 2));
+  backup.writeSafe(LIBRARY_FILE, JSON.stringify(library, null, 2));
 }
 function libraryView() {
   return library.map((it) => ({ ...it, exists: fs.existsSync(it.file), url: fs.existsSync(it.file) ? fileUrl(it.file) : null, kind: mediaKind(it.file) }));
@@ -278,9 +304,9 @@ function killTree(child) {
   else child.kill('SIGTERM');
 }
 
-function uniquePath(dir, base, ext) {
+function uniquePath(dir, base, ext, taken = new Set()) {
   let candidate = path.join(dir, `${base}.${ext}`);
-  for (let i = 1; fs.existsSync(candidate); i++) candidate = path.join(dir, `${base} (${i}).${ext}`);
+  for (let i = 1; fs.existsSync(candidate) || taken.has(candidate); i++) candidate = path.join(dir, `${base} (${i}).${ext}`);
   return candidate;
 }
 
@@ -292,9 +318,13 @@ function lastErrorLine(text) {
 
 /* ---------- Téléchargement depuis une URL ---------- */
 
-const AUDIO_FORMATS = ['mp3', 'm4a', 'wav', 'flac', 'opus'];
+// MP4 et MKV sortent directement du téléchargement. Les autres formats sont téléchargés
+// dans la meilleure qualité du site, puis mis au format par Konvert avec les réglages choisis.
+const DIRECT = ['mp4', 'mkv'];
 
-function buildDownloadArgs(o) {
+function buildDownloadArgs(o, opt, dir) {
+  const direct = DIRECT.includes(o.format);
+  const audio = formats.FORMATS[o.format].kind === 'audio';
   const args = [
     '--newline', '--progress', '--no-simulate', '--no-mtime',
     '--progress-template', 'download:PROG|%(progress._percent_str)s|%(progress._speed_str)s|%(progress._eta_str)s',
@@ -302,7 +332,7 @@ function buildDownloadArgs(o) {
     '--print', 'after_move:FILE|%(filepath)s',
     '--ffmpeg-location', FFMPEG,
     '--js-runtimes', `node:${process.execPath}`,
-    '-P', settings.outputDir,
+    '-P', dir,
     '-o', o.playlist ? '%(playlist_title|)s/%(title).150B [%(id)s].%(ext)s'
       : cleanName(o.filename) ? `${cleanName(o.filename).replace(/%/g, '%%')}.%(ext)s` : '%(title).150B [%(id)s].%(ext)s',
     o.playlist ? '--yes-playlist' : '--no-playlist',
@@ -314,26 +344,47 @@ function buildDownloadArgs(o) {
   const to = (o.clipEnd || '').trim();
   if (from || to) args.push('--download-sections', `*${from || '0'}-${to || 'inf'}`, '--force-keyframes-at-cuts');
 
-  if (AUDIO_FORMATS.includes(o.format)) {
-    args.push('-f', 'ba/b', '-x', '--audio-format', o.format);
-    if (o.format === 'mp3' || o.format === 'm4a' || o.format === 'opus') {
-      args.push('--audio-quality', o.audioQuality || '0');
-    }
-    if (o.metadata && (o.format === 'mp3' || o.format === 'm4a')) args.push('--embed-thumbnail');
+  if (audio) {
+    // « Garder le son d'origine » : on demande d'abord au site le codec voulu
+    const codec = opt.bitrate === 'source' ? { m4a: 'ba[acodec^=mp4a]/', opus: 'ba[acodec=opus]/' }[o.format] || '' : '';
+    args.push('-f', `${codec}ba/b`);
+    if (o.metadata && ['mp3', 'm4a', 'flac'].includes(o.format)) args.push('--write-thumbnail', '--convert-thumbnails', 'jpg');
   } else {
-    // Vidéo MP4
     const noWm = o.noWatermark ? '[format_note!*=?watermark]' : '';
     args.push('-f', noWm ? `bv*${noWm}+ba/b${noWm}/bv*+ba/b` : 'bv*+ba/b');
     const sort = [];
-    if (o.quality && o.quality !== 'best') sort.push(`res:${o.quality}`);
-    if (o.compat) sort.push('vcodec:h264', 'acodec:aac');
-    sort.push('ext:mp4:m4a');
-    args.push('-S', sort.join(','), '--merge-output-format', 'mp4', '--remux-video', 'mp4');
-    if (o.subtitles) args.push('--write-subs', '--sub-langs', 'fr.*,en.*', '--embed-subs', '--compat-options', 'no-keep-subs');
-    if (o.metadata) args.push('--embed-thumbnail');
+    if (opt.res && opt.res !== 'best') sort.push(`res:${opt.res}`);
+    if (opt.fps === '30') sort.push('fps:30');
+    if (o.format === 'mp4') {
+      if (opt.dlcodec === 'h264') sort.push('vcodec:h264', 'acodec:aac');
+      sort.push('ext:mp4:m4a');
+    } else if (o.format === 'mov') sort.push(...(/^prores/.test(opt.codec) ? [] : [`vcodec:${opt.codec}`]), 'acodec:aac');
+    else if (o.format === 'webm') sort.push(`vcodec:${opt.codec}`, 'acodec:opus');
+    if (sort.length) args.push('-S', sort.join(','));
+    const box = direct ? o.format : 'mkv';
+    args.push('--merge-output-format', box);
+    if (direct) args.push('--remux-video', box);
+    if (opt.subs && opt.subs !== 'none') {
+      const langs = opt.subs === 'all' ? 'all,-live_chat' : opt.subs.split(',').map((l) => `${l}.*`).join(',');
+      args.push('--write-subs', '--sub-langs', langs, '--embed-subs', '--compat-options', 'no-keep-subs');
+    }
+    if (o.metadata && o.format === 'mp4') args.push('--embed-thumbnail');
   }
   args.push('--', o.url);
   return args;
+}
+
+// Met un fichier téléchargé au format voulu, dans le dossier des téléchargements
+async function finishDownload(id, o, file, stagingDir) {
+  const rel = path.relative(stagingDir, file);
+  if (rel.startsWith('..') || path.isAbsolute(rel)) throw new Error('Fichier téléchargé introuvable');
+  const { dir, name } = path.parse(rel);
+  const outDir = path.join(settings.outputDir, dir);
+  fs.mkdirSync(outDir, { recursive: true });
+  const output = uniquePath(outDir, name, o.format);
+  const cover = path.join(path.dirname(file), `${name}.jpg`);
+  await runFfmpeg(id, { input: file, format: o.format, options: o.options, cover: o.metadata && fs.existsSync(cover) ? cover : null }, output, 'dl');
+  return output;
 }
 
 async function startDownload(o) {
@@ -346,9 +397,24 @@ async function startDownload(o) {
     return id;
   }
   if (cancelledEarly.delete(id)) return id;
-  fs.mkdirSync(settings.outputDir, { recursive: true });
+  if (!formats.FORMATS[o.format] || formats.FORMATS[o.format].cvOnly) {
+    send('job', { id, status: 'error', error: `Format non pris en charge : ${o.format}` });
+    return id;
+  }
+  const direct = DIRECT.includes(o.format);
+  const opt = formats.clean(o.format, 'dl', o.options);
+  let dir;
+  try {
+    fs.mkdirSync(settings.outputDir, { recursive: true });
+    dir = direct ? settings.outputDir : fs.mkdtempSync(path.join(os.tmpdir(), 'konvert-'));
+  } catch (e) {
+    send('job', { id, status: 'error', error: `Le dossier des téléchargements est inaccessible : ${e.message}` });
+    return id;
+  }
+  const cleanup = () => { if (!direct) fs.rm(dir, { recursive: true, force: true }, () => {}); };
+  const downloaded = [];
 
-  const child = spawn(YTDLP, buildDownloadArgs(o), { env: childEnv() });
+  const child = spawn(YTDLP, buildDownloadArgs(o, opt, dir), { env: childEnv() });
   jobs.set(id, child);
   let stderr = '';
   let lastFile = null;
@@ -369,7 +435,8 @@ async function startDownload(o) {
         send('job', { id, title, thumbnail: thumb && thumb !== 'NA' ? thumb : null, percent: 0 });
       } else if (line.startsWith('FILE|')) {
         lastFile = line.slice(5);
-        send('job', { id, file: lastFile });
+        downloaded.push(lastFile);
+        if (direct) send('job', { id, file: lastFile });
       } else if (/\[(ExtractAudio|Merger|VideoRemuxer|EmbedThumbnail|Metadata|FFmpeg)/.test(line)) {
         send('job', { id, status: 'processing' });
       }
@@ -380,13 +447,35 @@ async function startDownload(o) {
     stderr += s;
     if (/\[(ExtractAudio|Merger|VideoRemuxer|EmbedThumbnail)/.test(s)) send('job', { id, status: 'processing' });
   });
-  child.on('error', (e) => send('job', { id, status: 'error', error: e.message }));
-  child.on('close', (code) => {
-    const cancelled = child.cancelled;
+  child.on('error', (e) => {
     jobs.delete(id);
-    if (cancelled) send('job', { id, status: 'cancelled' });
-    else if (code === 0) send('job', { id, status: 'done', percent: 100, file: lastFile });
-    else send('job', { id, status: 'error', error: friendlyError(lastErrorLine(stderr)) });
+    cleanup();
+    send('job', { id, status: 'error', error: e.message });
+  });
+  child.on('close', async (code) => {
+    jobs.delete(id);
+    if (child.cancelled) {
+      cleanup();
+      return send('job', { id, status: 'cancelled' });
+    }
+    if (code !== 0 && !(downloaded.length && !direct && o.playlist)) {
+      cleanup();
+      return send('job', { id, status: 'error', error: friendlyError(lastErrorLine(stderr)) });
+    }
+    if (direct) return send('job', { id, status: 'done', percent: 100, file: lastFile });
+    try {
+      if (!downloaded.length) throw new Error('Le site n’a renvoyé aucun fichier');
+      let out;
+      for (const f of downloaded) {
+        send('job', { id, status: 'processing', percent: 0 });
+        out = await finishDownload(id, o, f, dir);
+      }
+      send('job', { id, status: 'done', percent: 100, file: out });
+    } catch (e) {
+      send('job', e.cancelled ? { id, status: 'cancelled' } : { id, status: 'error', error: e.message });
+    } finally {
+      cleanup();
+    }
   });
   return id;
 }
@@ -401,65 +490,165 @@ function friendlyError(msg) {
 
 /* ---------- Conversion de fichiers locaux (ffmpeg) ---------- */
 
-function startConvert(o) {
+function ffmpegText(args) {
+  return new Promise((resolve) => {
+    const p = spawn(FFMPEG, args);
+    let out = '';
+    p.stdout.on('data', (d) => (out += d));
+    p.stderr.on('data', (d) => (out += d));
+    p.on('error', () => resolve(''));
+    p.on('close', () => resolve(out));
+  });
+}
+const probe = async (file) => parseProbe(await ffmpegText(['-hide_banner', '-i', file]));
+let encoderInfo;
+function encoders() {
+  encoderInfo ||= ffmpegText(['-hide_banner', '-encoders']).then((t) => ({ svtav1: /libsvtav1/.test(t) }));
+  return encoderInfo;
+}
+
+// Lance ffmpeg pour une tâche et suit sa progression. Supprime la sortie en cas d'échec ou d'annulation.
+async function runFfmpeg(id, o, output, ctx) {
+  const cancelError = () => Object.assign(new Error('Annulé'), { cancelled: true });
+  const [src, env] = await Promise.all([probe(o.input), encoders()]);
+  if (cancelledEarly.delete(id)) throw cancelError();
+  const kind = formats.FORMATS[o.format]?.kind;
+  if (kind === 'audio' && !src.acodec) throw new Error('Ce fichier n’a pas de son');
+  if (kind === 'video' && !src.vcodec) throw new Error('Ce fichier ne contient que du son. Choisis un format audio.');
+  const built = buildConvertArgs(o, output, src, env, ctx);
+
+  return new Promise((resolve, reject) => {
+    const child = spawn(FFMPEG, built.args);
+    jobs.set(id, child);
+    let duration = null;
+    let stderr = '';
+    let lastSent = 0;
+    child.stderr.on('data', (d) => {
+      stderr = (stderr + d.toString()).slice(-8000);
+      if (duration === null) {
+        const m = /Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/.exec(stderr);
+        if (m) {
+          duration = +m[1] * 3600 + +m[2] * 60 + +m[3];
+          if (built.end) duration = Math.min(duration, built.end);
+          if (built.start) duration = Math.max(0.01, duration - built.start);
+        }
+      }
+    });
+    child.stdout.on('data', (d) => {
+      const m = /out_time_us=(\d+)/g;
+      let match, us = null;
+      while ((match = m.exec(d.toString()))) us = +match[1];
+      if (us !== null && duration && Date.now() - lastSent > 120) {
+        lastSent = Date.now();
+        send('job', { id, status: 'running', speed: '', eta: '', percent: Math.min(99.5, (us / 1e6 / duration) * 100) });
+      }
+    });
+    const fail = (e) => {
+      jobs.delete(id);
+      fs.rm(output, { force: true }, () => {});
+      reject(e);
+    };
+    child.on('error', fail);
+    child.on('close', (code) => {
+      if (child.cancelled) return fail(cancelError());
+      if (code !== 0) return fail(new Error(o.options?.codec === 'copy'
+        ? `Le contenu de ce fichier ne va pas dans un .${o.format}. Choisis un autre « Type d’image ».`
+        : lastErrorLine(stderr)));
+      jobs.delete(id);
+      resolve(output);
+    });
+  });
+}
+
+const reserved = new Set(); // sorties de conversions en cours, pour ne jamais écrire deux fois au même endroit
+
+async function startConvert(o) {
   const id = newJobId();
   const base = cleanName(o.filename) || path.parse(o.input).name;
   allowFile(o.input);
-  const dir = settings.convertNextToSource ? path.dirname(o.input) : settings.outputDir;
-  fs.mkdirSync(dir, { recursive: true });
-  const output = uniquePath(dir, base, o.format);
   send('job', { id, kind: 'convert', status: 'running', title: path.basename(o.input), format: o.format, percent: 0, source: o });
-
-  let built;
+  let output;
   try {
-    built = buildConvertArgs(o, output);
+    if (!formats.FORMATS[o.format]) throw new Error(`Format non pris en charge : ${o.format}`);
+    const dir = settings.convertNextToSource ? path.dirname(o.input) : settings.outputDir;
+    fs.mkdirSync(dir, { recursive: true });
+    output = uniquePath(dir, base, o.format, reserved);
+    reserved.add(output);
+    await runFfmpeg(id, o, output, 'cv');
+    send('job', { id, status: 'done', percent: 100, file: output });
   } catch (e) {
-    send('job', { id, status: 'error', error: e.message });
-    return id;
+    send('job', e.cancelled ? { id, status: 'cancelled' } : { id, status: 'error', error: e.message });
+  } finally {
+    reserved.delete(output);
   }
-
-  const child = spawn(FFMPEG, built.args);
-  jobs.set(id, child);
-  let duration = null;
-  let stderr = '';
-  let lastSent = 0;
-
-  child.stderr.on('data', (d) => {
-    const s = d.toString();
-    stderr = (stderr + s).slice(-8000);
-    if (duration === null) {
-      const m = /Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/.exec(stderr);
-      if (m) {
-        duration = +m[1] * 3600 + +m[2] * 60 + +m[3];
-        if (built.end) duration = Math.min(duration, built.end);
-        if (built.start) duration = Math.max(0.01, duration - built.start);
-      }
-    }
-  });
-  child.stdout.on('data', (d) => {
-    const m = /out_time_us=(\d+)/g;
-    let match, us = null;
-    while ((match = m.exec(d.toString()))) us = +match[1];
-    if (us !== null && duration && Date.now() - lastSent > 120) {
-      lastSent = Date.now();
-      send('job', { id, percent: Math.min(99.5, (us / 1e6 / duration) * 100) });
-    }
-  });
-  child.on('error', (e) => send('job', { id, status: 'error', error: e.message }));
-  child.on('close', (code) => {
-    const cancelled = child.cancelled;
-    jobs.delete(id);
-    if (cancelled) {
-      fs.rm(output, { force: true }, () => {});
-      send('job', { id, status: 'cancelled' });
-    } else if (code === 0) send('job', { id, status: 'done', percent: 100, file: output });
-    else {
-      fs.rm(output, { force: true }, () => {});
-      send('job', { id, status: 'error', error: lastErrorLine(stderr) });
-    }
-  });
   return id;
 }
+
+/* ---------- Sauvegarde ---------- */
+
+const backupData = (reason, version = app.getVersion()) => ({ settings, library, version, reason });
+
+// Au démarrage, avant tout le reste : une copie à chaque nouvelle version, puis une par jour
+function autoBackup() {
+  const now = app.getVersion();
+  const isNew = settings.lastVersion !== now;
+  const used = fs.existsSync(SETTINGS_FILE) || library.length > 0;
+  let made = false;
+  if (used) {
+    if (isNew) made = !!backup.createBackup(BACKUP_DIR, backupData('update', settings.lastVersion || 'précédente'));
+    else {
+      const last = backup.listBackups(BACKUP_DIR)[0];
+      if (!last || Date.now() - last.createdAt > 24 * 3600 * 1000) backup.createBackup(BACKUP_DIR, backupData('daily'));
+    }
+  }
+  if (isNew) {
+    settings.lastVersion = now;
+    saveSettings();
+  }
+  return { updated: made, version: now };
+}
+let startupBackup = { updated: false };
+let mediaCopy = null;
+
+// Copie les vidéos et les sons dans le dossier choisi (disque externe, clé USB, iCloud…)
+function runMediaCopy() {
+  if (mediaCopy) return mediaCopy;
+  const dir = settings.mediaBackupDir;
+  mediaCopy = (async () => {
+    // Le dossier choisi doit déjà exister : s'il a disparu, le disque est sûrement débranché
+    if (!dir || !fs.existsSync(dir)) throw new Error('Dossier de sauvegarde introuvable. Le disque est peut-être débranché.');
+    const r = await backup.copyMedia({ dir, library: [...library], json: backup.pack(backupData('manual')), onProgress: (p) => send('backup', p) });
+    settings.mediaBackupAt = Date.now();
+    saveSettings();
+    return r;
+  })().finally(() => { mediaCopy = null; });
+  return mediaCopy;
+}
+
+async function applyBackup(data, mediaDir) {
+  backup.createBackup(BACKUP_DIR, backupData('restore')); // pour pouvoir revenir en arrière
+  const patch = { ...data.settings };
+  if (patch.outputDir) {
+    try { fs.mkdirSync(patch.outputDir, { recursive: true }); } catch { delete patch.outputDir; } // autre ordinateur
+  }
+  const oldAvatar = settings.profileAvatar;
+  settings = { ...settings, ...patch, profileAvatar: data.avatar ? writeAvatar(data.avatar) : '' };
+  if (oldAvatar && oldAvatar !== settings.profileAvatar) fs.rm(oldAvatar, { force: true }, () => {});
+  let r = { library: data.library, recovered: 0, missing: data.library.filter((it) => !fs.existsSync(it.file)).length };
+  if (mediaDir && fs.existsSync(mediaDir)) r = await backup.recoverMedia({ dir: mediaDir, library: data.library, outputDir: settings.outputDir });
+  library = r.library;
+  library.forEach((it) => allowFile(it.file));
+  saveSettings();
+  saveLibrary();
+  return { ok: true, items: library.length, recovered: r.recovered, missing: r.missing };
+}
+const attempt = (fn) => async (...a) => {
+  try {
+    return await fn(...a);
+  } catch (e) {
+    return { error: e.message };
+  }
+};
 
 /* ---------- IPC ---------- */
 
@@ -469,6 +658,56 @@ ipcMain.handle('settings:set', (_e, patch) => {
   saveSettings();
   return settings;
 });
+// Réglages d'un format, retenus pour la prochaine fois
+ipcMain.handle('format:save', (_e, ctx, fmt, options) => {
+  if (!formats.FORMATS[fmt] || !['dl', 'cv'].includes(ctx)) return;
+  settings.formatOptions = { ...settings.formatOptions, [`${ctx}:${fmt}`]: formats.clean(fmt, ctx, options) };
+  saveSettings();
+});
+
+ipcMain.handle('backup:status', () => ({
+  list: backup.listBackups(BACKUP_DIR),
+  startup: startupBackup,
+  mediaDir: settings.mediaBackupDir,
+  mediaAt: settings.mediaBackupAt,
+  mediaBusy: !!mediaCopy,
+}));
+ipcMain.handle('backup:now', attempt(() => ({ id: backup.createBackup(BACKUP_DIR, backupData('manual')) })));
+ipcMain.handle('backup:restore', attempt((_e, id) => {
+  if (!backup.listBackups(BACKUP_DIR).some((b) => b.id === id)) throw new Error('Sauvegarde introuvable');
+  return applyBackup(backup.readBackup(path.join(BACKUP_DIR, id)), settings.mediaBackupDir);
+}));
+ipcMain.handle('backup:export', attempt(async () => {
+  const r = await dialog.showSaveDialog(win, { defaultPath: path.join(app.getPath('documents'), 'Sauvegarde Konvert.json'), filters: [{ name: 'Sauvegarde Konvert', extensions: ['json'] }] });
+  if (r.canceled || !r.filePath) return null;
+  backup.writeSafe(r.filePath, backup.pack(backupData('export')));
+  return { file: r.filePath };
+}));
+ipcMain.handle('backup:import', attempt(async () => {
+  const r = await dialog.showOpenDialog(win, { properties: ['openFile'], filters: [{ name: 'Sauvegarde Konvert', extensions: ['json'] }] });
+  if (r.canceled || !r.filePaths[0]) return null;
+  // Un fichier pris dans un dossier de sauvegarde complet permet aussi de retrouver les vidéos
+  return applyBackup(backup.readBackup(r.filePaths[0]), path.dirname(r.filePaths[0]));
+}));
+ipcMain.handle('backup:mediaDir', attempt(async (_e, off) => {
+  if (off) {
+    settings.mediaBackupDir = '';
+    saveSettings();
+    return { dir: '' };
+  }
+  const r = await dialog.showOpenDialog(win, { properties: ['openDirectory', 'createDirectory'], buttonLabel: 'Sauvegarder ici' });
+  if (r.canceled || !r.filePaths[0]) return null;
+  // Toujours un sous-dossier à nous, pour ne rien mélanger avec les fichiers déjà présents
+  const picked = r.filePaths[0];
+  const dir = path.basename(picked) === 'Sauvegarde Konvert' ? picked : path.join(picked, 'Sauvegarde Konvert');
+  fs.mkdirSync(dir, { recursive: true });
+  settings.mediaBackupDir = dir;
+  settings.mediaBackupAt = 0;
+  saveSettings();
+  return { dir };
+}));
+ipcMain.handle('backup:media', attempt(() => runMediaCopy()));
+
 ipcMain.handle('dialog:folder', async () => {
   const r = await dialog.showOpenDialog(win, { properties: ['openDirectory', 'createDirectory'], defaultPath: settings.outputDir });
   return r.canceled ? null : r.filePaths[0];
@@ -649,7 +888,14 @@ app.whenReady().then(() => {
     // Les en-têtes (Range) sont transmis pour pouvoir avancer dans une vidéo
     return net.fetch(pathToFileURL(p).toString(), { headers: req.headers, bypassCustomProtocolHandlers: true });
   });
+  // La sauvegarde passe avant tout : rien n'est nettoyé ni modifié avant elle
+  try {
+    startupBackup = autoBackup();
+  } catch (e) {
+    startupBackup = { updated: false, error: e.message };
+  }
   createWindow();
+  if (settings.mediaBackupDir && (startupBackup.updated || Date.now() - settings.mediaBackupAt > 24 * 3600 * 1000)) runMediaCopy().catch(() => {});
   // Anciennes versions de Konvert → corbeille (résultat affiché par l'interface)
   cleanupResult = cleanOldVersions({ app, shell, appId: 'app.konvert.desktop' }).catch(() => []);
   app.on('activate', () => {
