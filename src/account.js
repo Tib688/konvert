@@ -5,7 +5,8 @@ const fs = require('fs');
 const path = require('path');
 const { safeStorage } = require('electron');
 // KONVERT_FIREBASE=clé:projet sert aux tests avec un faux serveur local
-const config = process.env.KONVERT_FIREBASE
+const config = process.env.KONVERT_FIREBASE_JSON ? JSON.parse(process.env.KONVERT_FIREBASE_JSON)
+  : process.env.KONVERT_FIREBASE
   ? { apiKey: process.env.KONVERT_FIREBASE.split(':')[0], projectId: process.env.KONVERT_FIREBASE.split(':')[1] }
   : require('./account-config');
 
@@ -146,7 +147,36 @@ async function pseudoFree(pseudo, uid) {
 function status() {
   load();
   if (!enabled()) return { enabled: false, user: null };
-  return { enabled: true, user: session ? { uid: session.uid, email: session.email, ...session.profile } : null };
+  return {
+    enabled: true,
+    providers: { google: !!(config.googleClientId && config.googleClientSecret), discord: !!(config.discordClientId && config.authServer) },
+    user: session ? { uid: session.uid, email: session.email, provider: session.provider || 'password', ...session.profile } : null,
+    needsProfile: !!session && !session.profile?.pseudo,
+    hints: session && !session.profile?.pseudo ? session.hints || {} : null,
+  };
+}
+
+// Pseudo et date de naissance enregistrés ensemble, la date de création donnée par le serveur
+async function writeNewProfile({ pseudo, birthdate, name }) {
+  const p = cleanPseudo(pseudo);
+  checkPseudo(p);
+  const age = ageOf(birthdate);
+  if (age < 0 || age > 120) throw fail('Date de naissance invalide', 'BAD_BIRTHDATE');
+  if (age < MIN_AGE) throw fail(`Il faut avoir au moins ${MIN_AGE} ans pour créer un compte`, 'TOO_YOUNG');
+  if (!(await pseudoFree(p))) throw fail('Ce pseudo est déjà pris', 'PSEUDO_TAKEN');
+  const profile = { pseudo: p, name: String(name || p).trim().slice(0, 30) || p, bio: '', avatar: '', birthdate };
+  const tok = await token();
+  try {
+    await commit([
+      { update: { name: docPath(`usernames/${p}`), fields: toFields({ uid: session.uid }) }, currentDocument: { exists: false } },
+      { update: { name: docPath(`users/${session.uid}`), fields: toFields(profile) }, currentDocument: { exists: false }, updateTransforms: [{ fieldPath: 'createdAt', setToServerValue: 'REQUEST_TIME' }] },
+    ], tok);
+  } catch (e) {
+    throw e.code === 'OFFLINE' ? e : fail('Ce pseudo vient d’être pris. Choisis-en un autre.', 'PSEUDO_TAKEN');
+  }
+  session.profile = (await getDoc(`users/${session.uid}`, tok).catch(() => null)) || profile;
+  delete session.hints;
+  persist();
 }
 
 async function checkPseudoFree(pseudo) {
@@ -154,6 +184,38 @@ async function checkPseudoFree(pseudo) {
   const p = cleanPseudo(pseudo);
   checkPseudo(p);
   return { free: await pseudoFree(p, session?.uid) };
+}
+
+// Première connexion avec Google ou Discord : il reste à choisir le pseudo et la date de naissance
+async function completeProfile({ pseudo, birthdate, name }) {
+  load();
+  if (!session) throw fail('Tu n’es pas connecté', 'SIGNED_OUT');
+  await writeNewProfile({ pseudo, birthdate, name: name || session.hints?.name });
+  return status();
+}
+
+// Après le navigateur : Firebase reçoit le jeton Google, ou le jeton Konvert pour Discord
+async function afterSocial(r, provider, hints) {
+  session = { uid: r.localId, email: r.email || hints.email || '', refreshToken: r.refreshToken, profile: null, provider, hints };
+  useTokens(r);
+  session.profile = await getDoc(`users/${r.localId}`, idToken);
+  persist();
+  return status();
+}
+async function signInWithGoogle(postBody) {
+  load();
+  const r = await auth('signInWithIdp', { postBody, requestUri: 'http://localhost', returnSecureToken: true, returnIdpCredential: true });
+  if (r.needConfirmation) throw fail('Un compte existe déjà avec ce mail. Connecte-toi avec ton mot de passe.', 'EMAIL_EXISTS');
+  return afterSocial(r, 'google', { name: r.displayName || r.fullName || '', email: r.email || '', photo: r.photoUrl || '', pseudo: (r.email || '').split('@')[0] });
+}
+async function signInWithDiscord({ customToken, profile = {} }) {
+  load();
+  const r = await auth('signInWithCustomToken', { token: customToken, returnSecureToken: true });
+  if (!r.localId) {
+    // La réponse ne donne pas toujours l'identifiant : il est dans le jeton
+    try { r.localId = JSON.parse(Buffer.from(r.idToken.split('.')[1], 'base64url').toString()).user_id; } catch {}
+  }
+  return afterSocial(r, 'discord', { name: profile.name || '', email: profile.email || '', photo: profile.avatar || '', pseudo: profile.username || '', handle: profile.username || '' });
 }
 
 async function signUp({ email, password, birthdate, pseudo, name }) {
@@ -167,31 +229,24 @@ async function signUp({ email, password, birthdate, pseudo, name }) {
   if (!(await pseudoFree(p))) throw fail('Ce pseudo est déjà pris', 'PSEUDO_TAKEN');
 
   const r = await auth('signUp', { email: String(email || '').trim(), password, returnSecureToken: true });
-  session = { uid: r.localId, email: r.email, refreshToken: r.refreshToken, profile: null };
+  session = { uid: r.localId, email: r.email, refreshToken: r.refreshToken, profile: null, provider: 'password' };
   useTokens(r);
-  const profile = { pseudo: p, name: String(name || p).trim().slice(0, 30) || p, bio: '', avatar: '', birthdate };
   try {
-    await commit([
-      { update: { name: docPath(`usernames/${p}`), fields: toFields({ uid: r.localId }) }, currentDocument: { exists: false } },
-      // La date de création vient de l'horloge du serveur
-      { update: { name: docPath(`users/${r.localId}`), fields: toFields(profile) }, currentDocument: { exists: false }, updateTransforms: [{ fieldPath: 'createdAt', setToServerValue: 'REQUEST_TIME' }] },
-    ], idToken);
+    await writeNewProfile({ pseudo: p, birthdate, name });
   } catch (e) {
     // Pseudo pris entre-temps : on retire le compte pour que le mail reste libre
     await auth('delete', { idToken }).catch(() => {});
     session = null;
     idToken = null;
-    throw e.code === 'OFFLINE' ? e : fail('Ce pseudo vient d’être pris. Choisis-en un autre.', 'PSEUDO_TAKEN');
+    throw e;
   }
-  session.profile = (await getDoc(`users/${r.localId}`, idToken).catch(() => null)) || profile;
-  persist();
   return status();
 }
 
 async function signIn({ email, password }) {
   load();
   const r = await auth('signInWithPassword', { email: String(email || '').trim(), password, returnSecureToken: true });
-  session = { uid: r.localId, email: r.email, refreshToken: r.refreshToken, profile: null };
+  session = { uid: r.localId, email: r.email, refreshToken: r.refreshToken, profile: null, provider: 'password' };
   useTokens(r);
   session.profile = await getDoc(`users/${r.localId}`, idToken);
   persist();
@@ -258,4 +313,6 @@ async function saveProfile({ pseudo, name, bio, avatar }) {
   return status();
 }
 
-module.exports = { init, enabled, status, refresh, signUp, signIn, signOut, resetPassword, saveProfile, checkPseudoFree, ageOf, MIN_AGE };
+const providerConfig = () => config;
+
+module.exports = { init, enabled, status, refresh, signUp, signIn, signInWithGoogle, signInWithDiscord, completeProfile, providerConfig, signOut, resetPassword, saveProfile, checkPseudoFree, ageOf, MIN_AGE };

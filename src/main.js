@@ -3,6 +3,7 @@ const { isNewer } = require('./version');
 const { readBadge } = require('./badge');
 const admin = require('./admin');
 const account = require('./account');
+const oauth = require('./oauth');
 
 // L'app est en français : dates et menus natifs aussi (jj/mm/aaaa dans le choix de la date de naissance)
 app.commandLine.appendSwitch('lang', 'fr');
@@ -890,6 +891,52 @@ ipcMain.handle('account:signIn', attempt(async (_e, form) => {
 ipcMain.handle('account:signOut', () => {
   account.signOut();
   return accountView();
+});
+// Google et Discord : la page de connexion s'ouvre dans le navigateur
+ipcMain.handle('account:google', attempt(async () => {
+  const c = account.providerConfig();
+  const s = await account.signInWithGoogle(await oauth.google({ clientId: c.googleClientId, clientSecret: c.googleClientSecret }));
+  if (s.user && !s.needsProfile) applyAccountProfile(s.user);
+  win?.focus();
+  return accountView();
+}));
+ipcMain.handle('account:discord', attempt(async () => {
+  const c = account.providerConfig();
+  const s = await account.signInWithDiscord(await oauth.discord({ clientId: c.discordClientId, server: c.authServer }));
+  if (s.user && !s.needsProfile) applyAccountProfile(s.user);
+  win?.focus();
+  return accountView();
+}));
+ipcMain.handle('account:cancel', () => oauth.cancel());
+ipcMain.handle('account:complete', attempt(async (_e, form) => {
+  const s = await account.completeProfile(form);
+  applyAccountProfile(s.user);
+  return accountView();
+}));
+// Photo du compte Google ou Discord, proposée comme photo de profil
+ipcMain.handle('profile:fetchPhoto', async (_e, url) => {
+  let u;
+  try { u = new URL(url); } catch { return null; }
+  if (u.protocol !== 'https:' || !/(^|\.)(googleusercontent\.com|discordapp\.com)$/.test(u.hostname)) return null;
+  try {
+    const res = await fetch(u, { signal: AbortSignal.timeout(10000) });
+    if (!res.ok) return null;
+    const src = path.join(app.getPath('temp'), `konvert-photo-${Date.now()}`);
+    fs.writeFileSync(src, Buffer.from(await res.arrayBuffer()));
+    const out = path.join(app.getPath('userData'), `avatar-${Date.now()}.jpg`);
+    const ok = await new Promise((resolve) => {
+      const p = spawn(FFMPEG, ['-y', '-hide_banner', '-loglevel', 'error', '-i', src, '-frames:v', '1', '-vf', "crop='min(iw,ih)':'min(iw,ih)',scale=400:400", '-q:v', '3', out]);
+      p.on('close', (c) => resolve(c === 0 && fs.existsSync(out)));
+      p.on('error', () => resolve(false));
+    });
+    fs.rm(src, { force: true }, () => {});
+    if (!ok) return null;
+    pendingAvatars.add(out);
+    knownFiles.add(out);
+    return { path: out, url: fileUrl(out) };
+  } catch {
+    return null;
+  }
 });
 ipcMain.handle('account:reset', attempt((_e, email) => account.resetPassword(email)));
 ipcMain.handle('account:pseudo', attempt((_e, pseudo) => account.checkPseudoFree(pseudo)));

@@ -1,0 +1,6 @@
+{
+  "name": "konvert-auth",
+  "private": true,
+  "description": "Serveur de connexion Discord pour Konvert (Vercel)",
+  "engines": { "node": ">=20" }
+}

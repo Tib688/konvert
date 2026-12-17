@@ -1413,7 +1413,7 @@
     if (name === 'reset') $('#rs-email').value = $('#si-email').value;
     if (name === 'signup' && !$('#su-pseudo').value && profile.handle) $('#su-pseudo').value = profile.handle;
     if (name === 'profile') {
-      paintAvatar($('#sp-avatar'), profile.name, profile.avatar);
+      paintAvatar($('#sp-avatar'), profile.name, signupPhoto?.url || profile.avatar);
       $('#sp-bio').value = profile.bio || '';
       $('#sp-count').textContent = `${$('#sp-bio').value.length}/80`;
     }
@@ -1489,20 +1489,103 @@
 
   // Pseudo : nettoyé en direct, puis on demande s'il est libre
   let pseudoTimer;
-  $('#su-pseudo').addEventListener('input', (e) => {
+  const cleanHandle = (v) => String(v || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, '.').replace(/[^a-z0-9._]/g, '').slice(0, 24);
+  const watchPseudo = (input, hintSel) => input.addEventListener('input', (e) => {
     const clean = e.target.value.toLowerCase().replace(/[^a-z0-9._]/g, '');
     if (clean !== e.target.value) e.target.value = clean;
-    const hint = $('#su-pseudo-hint');
+    const hint = $(hintSel);
     hint.className = '';
     hint.textContent = 'Lettres, chiffres, points et tirets bas';
     clearTimeout(pseudoTimer);
     if (clean.length < 3) return;
     pseudoTimer = setTimeout(async () => {
       const r = await k.accountPseudo(clean);
-      if ($('#su-pseudo').value !== clean || r.error) return;
+      if (input.value !== clean || r.error) return;
       hint.className = r.free ? 'ok' : 'bad';
       hint.textContent = r.free ? `@${clean} est libre` : `@${clean} est déjà pris`;
     }, 450);
+  });
+  watchPseudo($('#su-pseudo'), '#su-pseudo-hint');
+  watchPseudo($('#cp-pseudo'), '#cp-pseudo-hint');
+  $('#cp-birth').max = $('#su-birth').max;
+
+  /* Google et Discord : la connexion se fait dans le navigateur, puis revient ici */
+  let socialFrom = 'welcome';
+  function renderSocial() {
+    const p = account.providers || {};
+    $$('.social').forEach((s) => (s.hidden = !p.google && !p.discord));
+    $$('[data-social="google"]').forEach((b) => (b.hidden = !p.google));
+    $$('[data-social="discord"]').forEach((b) => (b.hidden = !p.discord));
+  }
+  $('#auth').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-social]');
+    if (!b) return;
+    const which = b.dataset.social;
+    socialFrom = $('.auth-step:not([hidden])').dataset.step;
+    $('#oauth-title').textContent = which === 'google' ? 'Connexion avec Google' : 'Connexion avec Discord';
+    authStep('oauth');
+    const r = await (which === 'google' ? k.accountGoogle() : k.accountDiscord());
+    if (r.error) {
+      authStep(socialFrom);
+      if (r.error !== 'Connexion annulée') showError(socialFrom === 'signin' ? '#si-error' : '#w-error', r.error);
+      return;
+    }
+    afterAccount(r);
+  });
+  $('#oauth-cancel').addEventListener('click', () => k.accountCancel());
+
+  // Après Google ou Discord : profil à compléter la première fois, sinon directement dans l'app
+  async function afterAccount(r) {
+    account = r;
+    renderAccount();
+    if (r.needsProfile) return openComplete(r.hints || {});
+    profile = { ...profile, ...r.profile };
+    renderProfile();
+    closeAuth();
+    toast(`Content de te revoir${profile.name ? `, ${profile.name}` : ''} !`, 'ok');
+  }
+  function openComplete(hints) {
+    if ($('#auth').hidden) openAuth('complete');
+    else authStep('complete');
+    $('#cp-sub').textContent = hints.name ? `Bienvenue ${hints.name} ! Choisis ton pseudo et indique ta date de naissance.` : 'Choisis ton pseudo et indique ta date de naissance.';
+    $('#cp-pseudo').value = cleanHandle(hints.pseudo || hints.name);
+    $('#cp-pseudo').dispatchEvent(new Event('input', { bubbles: true }));
+    $('#cp-birth').value = '';
+    $('#cp-error').hidden = true;
+    signupPhoto = null;
+    socialPhoto = hints.photo || '';
+  }
+  let socialPhoto = '';
+  $('#auth [data-step="complete"]').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const birthdate = $('#cp-birth').value;
+    const pseudo = $('#cp-pseudo').value.trim();
+    const age = ageFrom(birthdate);
+    const err = (msg, input) => { showError('#cp-error', msg); shake(input); };
+    if (age < 0 || age > 120) return err('Indique ta date de naissance', $('#cp-birth'));
+    if (age < 13) return err('Il faut avoir au moins 13 ans pour créer un compte', $('#cp-birth'));
+    if (!/^[a-z0-9._]{3,24}$/.test(pseudo)) return err('Pseudo : 3 à 24 caractères, lettres, chiffres, points et tirets bas', $('#cp-pseudo'));
+    busy($('#cp-submit'), async () => {
+      const r = await k.accountComplete({ pseudo, birthdate });
+      if (r.error) return err(r.error, /pseudo/i.test(r.error) ? $('#cp-pseudo') : /naissance|ans/.test(r.error) ? $('#cp-birth') : null);
+      account = r;
+      profile = { ...profile, ...r.profile };
+      renderProfile();
+      renderAccount();
+      // La photo du compte Google ou Discord est proposée d'office
+      if (socialPhoto) {
+        const photo = await k.fetchPhoto(socialPhoto);
+        if (photo) signupPhoto = photo;
+      }
+      authStep('profile');
+      if (signupPhoto) paintAvatar($('#sp-avatar'), profile.name, signupPhoto.url);
+    });
+  });
+  $('#cp-out').addEventListener('click', async () => {
+    account = await k.accountSignOut();
+    renderAccount();
+    $('#cp-pseudo').value = '';
+    authStep('welcome');
   });
 
   $('#auth [data-step="signup"]').addEventListener('submit', (e) => {
@@ -1595,9 +1678,11 @@
   // Réglages → Compte
   function renderAccount() {
     $('#set-account').hidden = !account.enabled;
+    renderSocial();
     const u = account.user;
-    $('#acc-email').textContent = u ? u.email : 'Pas connecté';
-    $('#acc-hint').textContent = u ? `@${u.pseudo || profile.handle} · connecté sur cet ordinateur, même après les mises à jour` : '';
+    const via = { google: 'avec Google', discord: 'avec Discord' }[u?.provider] || '';
+    $('#acc-email').textContent = u ? u.email || `@${u.pseudo || profile.handle}` : 'Pas connecté';
+    $('#acc-hint').textContent = u ? `@${u.pseudo || profile.handle} · connecté ${via ? `${via} ` : ''}sur cet ordinateur, même après les mises à jour` : '';
     $('#acc-out').hidden = !u;
   }
   $('#acc-out').addEventListener('click', async () => {
@@ -1612,12 +1697,14 @@
     renderAccount();
     if (!account.enabled) return;
     if (!account.user) return openAuth('welcome');
+    if (account.needsProfile) return openComplete(account.hints || {});
     // Déjà connecté sur cet appareil : on renouvelle en arrière-plan, sans rien demander
     const r = await k.accountRefresh();
     if (r.error) return;
     account = r;
     renderAccount();
     if (!r.user) return openAuth('signin');
+    if (r.needsProfile) return openComplete(r.hints || {});
     profile = { ...profile, ...r.profile };
     renderProfile();
   }

@@ -864,3 +864,15 @@ kbd { display: inline-grid; place-items: center; min-width: 22px; height: 22px; 
   .tour-spot { transition: none; }
   .auth-step.entering { animation: none; }
 }
+
+/* Google et Discord */
+.social { display: flex; flex-direction: column; gap: 10px; }
+.social[hidden], .social-btn[hidden] { display: none; }
+.auth-or { display: flex; align-items: center; gap: 12px; margin: 2px 0; font-size: 12px; color: var(--text-3); }
+.auth-or::before, .auth-or::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.social-btn { gap: 10px; }
+.social-logo { width: 18px; height: 18px; flex: none; }
+.social-logo.discord { width: 20px; color: #5865f2; }
+.oauth-wait { display: flex; align-items: center; justify-content: center; gap: 10px; height: 44px; border-radius: 8px; background: var(--raised); color: var(--text-2); font-size: 14px; }
+.spinner { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--text-3); border-right-color: transparent; animation: spin 700ms linear infinite; }
+@media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 2s; } }

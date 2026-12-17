@@ -4,4 +4,11 @@
 module.exports = {
   apiKey: 'AIzaSyAmxn3CwAJI51TSnSxEA2w5ZMeD8gaj4bI',
   projectId: 'konvert-63c0a',
+  // « Se connecter avec Google » : client OAuth de type « Application de bureau ».
+  // Google prévoit que ce secret-là soit dans l'app : il ne protège rien à lui seul.
+  googleClientId: '',
+  googleClientSecret: '',
+  // « Se connecter avec Discord » : le secret Discord reste sur le serveur de Konvert (dossier server/)
+  discordClientId: '',
+  authServer: '',
 };
