@@ -39,6 +39,13 @@
     crown: { name: 'Couronne', slot: 'head', rarity: 'mythic' },
     aura: { name: 'Aura arc-en-ciel', slot: 'fx', rarity: 'mythic' },
     goldwings: { name: 'Ailes dorées', slot: 'back', rarity: 'mythic' },
+    // Habits des défis de la semaine
+    tophat: { name: 'Haut-de-forme', slot: 'head', rarity: 'epic', weekly: true },
+    propeller: { name: 'Casquette à hélice', slot: 'head', rarity: 'epic', weekly: true },
+    monocle: { name: 'Monocle', slot: 'face', rarity: 'epic', weekly: true },
+    medal: { name: 'Médaille d’or', slot: 'neck', rarity: 'epic', weekly: true },
+    bandana: { name: 'Bandana', slot: 'neck', rarity: 'epic', weekly: true },
+    snow: { name: 'Flocons', slot: 'fx', rarity: 'epic', weekly: true },
   };
   const n = (s, k) => s[k] || 0;
   const files = (s) => n(s, 'downloads') + n(s, 'conversions');
@@ -68,6 +75,60 @@
     { id: 'gb-10', name: 'Titan', desc: 'Enregistrer 10 Go de fichiers', icon: 'folder', rarity: 'mythic', reward: 'goldwings', goal: 10, value: (s) => Math.floor((n(s, 'bytes') / GB) * 10) / 10 },
     { id: 'all', name: 'Hall of Fame', desc: 'Débloquer tous les autres succès', icon: 'trophy', rarity: 'mythic', reward: 'color:gold', goal: 21, value: (s, done) => done.filter((id) => id !== 'all').length },
   ];
+  // Défis de la semaine : 3 défis qui changent chaque lundi, les mêmes pour tout le monde.
+  // Réussir les 3 donne l'habit de la semaine (il revient toutes les 6 semaines).
+  const WEEKLY_ITEMS = ['tophat', 'propeller', 'monocle', 'medal', 'bandana', 'snow'];
+  const WEEKLY_XP = 15;
+  const delta = (key) => (s, base) => Math.max(0, n(s, key) - n(base, key));
+  const WEEKLY_POOL = {
+    easy: [
+      { id: 'w-dl-3', desc: 'Faire 3 téléchargements', icon: 'download', goal: 3, value: delta('downloads') },
+      { id: 'w-cv-3', desc: 'Faire 3 conversions', icon: 'convert', goal: 3, value: delta('conversions') },
+      { id: 'w-keep-2', desc: 'Garder 2 fichiers dans ta bibliothèque', icon: 'bookmark', goal: 2, value: delta('keeps') },
+      { id: 'w-fav-2', desc: 'Mettre 2 fichiers en favoris', icon: 'star', goal: 2, value: delta('favs') },
+      { id: 'w-dress-2', desc: 'Changer 2 fois la tenue de Konverto', icon: 'ghost', goal: 2, value: delta('outfits') },
+      { id: 'w-gif-1', desc: 'Créer un GIF', icon: 'image', goal: 1, value: delta('gifs') },
+    ],
+    medium: [
+      { id: 'w-sound-3', desc: 'Enregistrer 3 sons', icon: 'music', goal: 3, value: delta('sounds') },
+      { id: 'w-photo-2', desc: 'Convertir 2 photos', icon: 'image', goal: 2, value: delta('photos') },
+      { id: 'w-share-1', desc: 'Partager ton Konverto', icon: 'share', goal: 1, value: delta('shares') },
+      { id: 'w-days-3', desc: 'Utiliser Konvert 3 jours cette semaine', icon: 'clock', goal: 3, value: (s, base, start) => (s.days || []).filter((d) => d >= start).length },
+      { id: 'w-playlist-1', desc: 'Télécharger une playlist', icon: 'grid', goal: 1, value: delta('playlists') },
+    ],
+    hard: [
+      { id: 'w-dl-8', desc: 'Faire 8 téléchargements', icon: 'download', goal: 8, value: delta('downloads') },
+      { id: 'w-cv-6', desc: 'Faire 6 conversions', icon: 'convert', goal: 6, value: delta('conversions') },
+      { id: 'w-formats-3', desc: 'Utiliser 3 formats différents', icon: 'grid', goal: 3, value: (s, base) => Object.keys(s.formats || {}).filter((f) => (s.formats[f] || 0) > ((base.formats || {})[f] || 0)).length },
+      { id: 'w-files-10', desc: 'Enregistrer 10 fichiers', icon: 'folder', goal: 10, value: (s, base) => Math.max(0, files(s) - files(base)) },
+    ],
+  };
+  // Lundi de la semaine, à minuit (heure de l'ordinateur)
+  function weekStart(d = new Date()) {
+    const m = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+    m.setDate(m.getDate() - ((m.getDay() + 6) % 7));
+    return m;
+  }
+  const isoDay = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  // Numéro de semaine depuis un lundi de référence : le même partout
+  const weekIndex = (d = new Date()) => Math.round((weekStart(d) - new Date(2024, 0, 1)) / (7 * 864e5));
+  const hash = (x) => { x = Math.imul(x ^ (x >>> 16), 0x45d9f3b); x = Math.imul(x ^ (x >>> 16), 0x45d9f3b); return (x ^ (x >>> 16)) >>> 0; };
+  function weekly(d = new Date()) {
+    const i = weekIndex(d);
+    const start = weekStart(d);
+    const end = new Date(start);
+    end.setDate(end.getDate() + 7);
+    const pick = (list, salt) => list[hash(i * 31 + salt) % list.length];
+    return {
+      key: isoDay(start),
+      start: isoDay(start),
+      ends: end.getTime(),
+      item: WEEKLY_ITEMS[((i % WEEKLY_ITEMS.length) + WEEKLY_ITEMS.length) % WEEKLY_ITEMS.length],
+      challenges: [pick(WEEKLY_POOL.easy, 1), pick(WEEKLY_POOL.medium, 2), pick(WEEKLY_POOL.hard, 3)],
+    };
+  }
+  // Ce qu'il faut garder au début d'une semaine pour compter ses progrès
+  const baseOf = (s) => ({ ...s, formats: { ...(s.formats || {}) }, days: undefined });
   // Couleurs : débloquées en montant de niveau
   const BODY = [
     { id: 'white', name: 'Blanc', level: 1 }, { id: 'cream', name: 'Crème', level: 2 }, { id: 'mint', name: 'Menthe', level: 3 },
@@ -106,5 +167,5 @@
     return items;
   }
   const trophyFor = (itemId) => TROPHIES.find((t) => t.reward === itemId);
-  window.KWardrobe = { RARITY, SLOTS, ITEMS, TROPHIES, BODY, ACCENT, levelOf, evaluate, owned, trophyFor };
+  window.KWardrobe = { RARITY, SLOTS, ITEMS, TROPHIES, BODY, ACCENT, levelOf, evaluate, owned, trophyFor, weekly, baseOf, WEEKLY_XP, WEEKLY_ITEMS };
 })();

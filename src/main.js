@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, shell, clipboard, protocol, net, Notification } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, clipboard, protocol, net, Notification, Tray, Menu, nativeImage } = require('electron');
 const { isNewer } = require('./version');
 const { readBadge } = require('./badge');
 const admin = require('./admin');
@@ -12,6 +12,12 @@ const { pathToFileURL } = require('url');
 const path = require('path');
 const fs = require('fs');
 const { spawn } = require('child_process');
+const { Readable } = require('stream');
+const MIME = {
+  mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm', mkv: 'video/x-matroska', avi: 'video/x-msvideo',
+  mp3: 'audio/mpeg', m4a: 'audio/mp4', aac: 'audio/aac', wav: 'audio/wav', flac: 'audio/flac', ogg: 'audio/ogg', opus: 'audio/ogg',
+  jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif', bmp: 'image/bmp', avif: 'image/avif',
+};
 const { cleanOldVersions } = require('./cleanup');
 const os = require('os');
 const { buildConvertArgs, parseProbe } = require('./convert-args');
@@ -67,6 +73,7 @@ const DEFAULT_SETTINGS = {
   profileBio: '',
   profileAvatar: '',
   notify: true,
+  tray: true, // icône dans la barre des menus / zone de notification
   tips: true,
   seenVersion: '', // dernière version dont on a montré les nouveautés // astuces de Konverto en bas de l'écran
   formatOptions: {}, // réglages choisis pour chaque format
@@ -190,6 +197,7 @@ ipcMain.handle('konverto:save', async (_e, dataUrl) => {
   return { path: r.filePath };
 });
 function updateProgressBar() {
+  updateTray();
   if (!win || win.isDestroyed()) return;
   const active = [...jobInfo.values()].filter((j) => ['preparing', 'running', 'processing'].includes(j.status));
   if (!active.length) return win.setProgressBar(-1);
@@ -203,7 +211,7 @@ function notifyDone(j) {
     body: j.file ? path.basename(j.file) : j.title || '',
     silent: false,
   });
-  n.on('click', () => { if (win) { win.show(); win.focus(); } });
+  n.on('click', () => showWindow());
   n.show();
 }
 
@@ -280,7 +288,7 @@ app.on('open-file', (e, p) => { e.preventDefault(); openFiles([p]); });
 if (!app.requestSingleInstanceLock()) app.exit(0);
 else app.on('second-instance', (_e, argv) => {
   openFiles(argv.slice(1));
-  if (win) { if (win.isMinimized()) win.restore(); win.focus(); }
+  showWindow();
 });
 ipcMain.handle('open-files:ready', () => {
   rendererReady = true;
@@ -330,6 +338,17 @@ function createWindow() {
   });
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
   win.once('ready-to-show', () => win.show());
+  // Avec l'icône dans la barre des menus, fermer la fenêtre la cache : les téléchargements continuent
+  win.on('close', (e) => {
+    if (quitting || !tray) return;
+    e.preventDefault();
+    win.hide();
+    if (!IS_MAC && !settings.trayHinted && Notification.isSupported()) {
+      settings.trayHinted = true;
+      saveSettings();
+      new Notification({ title: 'Konvert continue en arrière-plan', body: 'Retrouve-le dans la zone de notification, en bas à droite. Clic droit pour quitter.' }).show();
+    }
+  });
   // Les liens externes s'ouvrent dans le navigateur, jamais dans l'app
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https?:/.test(url)) shell.openExternal(url);
@@ -737,6 +756,7 @@ async function runFfmpeg(id, o, output, ctx) {
           duration = +m[1] * 3600 + +m[2] * 60 + +m[3];
           if (built.end) duration = Math.min(duration, built.end);
           if (built.start) duration = Math.max(0.01, duration - built.start);
+          duration /= built.tempo || 1;
         }
       }
     });
@@ -789,6 +809,123 @@ async function startConvert(o) {
   }
   return id;
 }
+
+/* ---------- Frise du passage : 10 images de la vidéo, ou l'onde du son ---------- */
+
+function ffmpegBuffer(args) {
+  return new Promise((resolve) => {
+    const p = spawn(FFMPEG, args);
+    const chunks = [];
+    p.stdout.on('data', (d) => chunks.push(d));
+    p.on('error', () => resolve(null));
+    p.on('close', (code) => resolve(code === 0 && chunks.length ? Buffer.concat(chunks) : null));
+    setTimeout(() => { try { p.kill(); } catch {} }, 20000);
+  });
+}
+const stripCache = new Map();
+ipcMain.handle('media:strip', async (_e, p) => {
+  const abs = path.resolve(String(p || ''));
+  if (!knownFiles.has(abs) || !fs.existsSync(abs)) return null;
+  const key = `${abs}|${fs.statSync(abs).mtimeMs}`;
+  if (stripCache.has(key)) return stripCache.get(key);
+  const info = await probe(abs);
+  if (!info.duration || info.still) return null;
+  let img = null;
+  const kind = info.vcodec ? 'video' : 'audio';
+  if (kind === 'video') {
+    const N = 10;
+    const args = ['-hide_banner', '-loglevel', 'error'];
+    for (let i = 0; i < N; i++) args.push('-ss', String(Math.max(0, ((i + 0.5) / N) * info.duration - 0.05)), '-i', abs);
+    const parts = [...Array(N).keys()].map((i) => `[${i}:v:0]scale=120:68:force_original_aspect_ratio=increase,crop=120:68,setsar=1,trim=end_frame=1[v${i}]`);
+    args.push('-filter_complex', `${parts.join(';')};${[...Array(N).keys()].map((i) => `[v${i}]`).join('')}hstack=inputs=${N}`,
+      '-frames:v', '1', '-q:v', '4', '-f', 'image2pipe', '-c:v', 'mjpeg', 'pipe:1');
+    const buf = await ffmpegBuffer(args);
+    if (buf) img = `data:image/jpeg;base64,${buf.toString('base64')}`;
+  } else {
+    const buf = await ffmpegBuffer(['-hide_banner', '-loglevel', 'error', '-i', abs, '-filter_complex',
+      'aformat=channel_layouts=mono,showwavespic=s=1200x120:colors=white:scale=sqrt', '-frames:v', '1', '-f', 'image2pipe', '-c:v', 'png', 'pipe:1']);
+    if (buf) img = `data:image/png;base64,${buf.toString('base64')}`;
+  }
+  const r = { duration: info.duration, kind, img };
+  stripCache.set(key, r);
+  return r;
+});
+
+/* ---------- Icône dans la barre des menus (Mac) / zone de notification (Windows) ---------- */
+
+let tray = null;
+let quitting = false;
+app.on('before-quit', () => { quitting = true; });
+
+function showWindow() {
+  if (!win || win.isDestroyed()) createWindow();
+  else {
+    if (win.isMinimized()) win.restore();
+    win.show();
+    win.focus();
+  }
+}
+const activeJobs = () => [...jobInfo.values()].filter((j) => ['preparing', 'running', 'processing', 'queued', 'paused'].includes(j.status));
+function trayStatus() {
+  const act = activeJobs();
+  if (!act.length) return { line: 'Rien en cours', pct: null };
+  const run = act.filter((j) => j.status !== 'queued' && j.status !== 'paused');
+  const pct = run.length ? Math.round(run.reduce((s, j) => s + (j.percent || 0), 0) / run.length) : null;
+  const n = act.length;
+  return { line: `${n} ${n > 1 ? 'tâches' : 'tâche'} en cours${pct !== null ? ` · ${pct} %` : ''}`, pct };
+}
+const clipboardLink = () => {
+  const t = clipboard.readText().trim();
+  return /^https?:\/\/\S+$/i.test(t) && t.length < 2000 ? t : '';
+};
+function trayMenu() {
+  const st = trayStatus();
+  const link = clipboardLink();
+  return Menu.buildFromTemplate([
+    { label: st.line, enabled: false },
+    { type: 'separator' },
+    { label: 'Ouvrir Konvert', click: showWindow },
+    {
+      label: link ? 'Télécharger le lien copié' : 'Télécharger le lien copié (aucun lien copié)',
+      enabled: !!link,
+      click: () => {
+        if (!win || win.isDestroyed()) createWindow();
+        const go = () => send('tray:download', link);
+        if (win.webContents.isLoading()) win.webContents.once('did-finish-load', () => setTimeout(go, 800));
+        else go();
+      },
+    },
+    { label: 'Ouvrir le dossier Konvert', click: () => { fs.mkdirSync(settings.outputDir, { recursive: true }); shell.openPath(settings.outputDir); } },
+    { type: 'separator' },
+    { label: 'Quitter Konvert', click: () => { quitting = true; app.quit(); } },
+  ]);
+}
+function createTray() {
+  if (tray || settings.tray === false) return;
+  const file = path.join(__dirname, 'tray', IS_MAC ? 'trayTemplate.png' : 'tray.png');
+  const img = nativeImage.createFromPath(file);
+  if (IS_MAC) img.setTemplateImage(true);
+  tray = new Tray(img);
+  tray.setToolTip('Konvert');
+  const pop = () => tray.popUpContextMenu(trayMenu());
+  if (IS_MAC) tray.on('click', pop);
+  else tray.on('click', showWindow);
+  tray.on('right-click', pop);
+  updateTray();
+}
+function destroyTray() {
+  if (!tray) return;
+  tray.destroy();
+  tray = null;
+}
+function updateTray() {
+  if (!tray) return;
+  const st = trayStatus();
+  tray.setToolTip(st.pct === null ? `Konvert · ${st.line}` : `Konvert · ${st.line}`);
+  // Mac : le pourcentage s'affiche à côté de l'icône pendant le travail
+  if (IS_MAC) tray.setTitle(st.pct !== null && activeJobs().length ? ` ${st.pct} %` : '', { fontType: 'monospacedDigit' });
+}
+ipcMain.handle('window:show', () => showWindow());
 
 /* ---------- Sauvegarde ---------- */
 
@@ -911,6 +1048,7 @@ ipcMain.handle('app:version', async () => {
 ipcMain.handle('settings:set', (_e, patch) => {
   settings = { ...settings, ...patch };
   saveSettings();
+  if ('tray' in patch) (patch.tray ? createTray : destroyTray)();
   return settings;
 });
 // Réglages d'un format, retenus pour la prochaine fois
@@ -1332,8 +1470,20 @@ app.whenReady().then(() => {
       return new Response('', { status: 400 });
     }
     if (!knownFiles.has(path.resolve(p)) || !fs.existsSync(p)) return new Response('', { status: 404 });
-    // Les en-têtes (Range) sont transmis pour pouvoir avancer dans une vidéo
-    return net.fetch(pathToFileURL(p).toString(), { headers: req.headers, bypassCustomProtocolHandlers: true });
+    // Lecture par morceaux (Range) : indispensable pour avancer dans une vidéo ou un son
+    const size = fs.statSync(p).size;
+    const type = MIME[path.extname(p).slice(1).toLowerCase()] || 'application/octet-stream';
+    const m = /bytes=(\d*)-(\d*)/.exec(req.headers.get('range') || '');
+    if (!m) {
+      return new Response(Readable.toWeb(fs.createReadStream(p)), { status: 200, headers: { 'Content-Type': type, 'Content-Length': String(size), 'Accept-Ranges': 'bytes' } });
+    }
+    let start = m[1] ? +m[1] : Math.max(0, size - +m[2]);
+    let end = m[1] && m[2] ? Math.min(+m[2], size - 1) : size - 1;
+    if (start >= size || start > end) return new Response('', { status: 416, headers: { 'Content-Range': `bytes */${size}` } });
+    return new Response(Readable.toWeb(fs.createReadStream(p, { start, end })), {
+      status: 206,
+      headers: { 'Content-Type': type, 'Content-Length': String(end - start + 1), 'Content-Range': `bytes ${start}-${end}/${size}`, 'Accept-Ranges': 'bytes' },
+    });
   });
   // La sauvegarde passe avant tout : rien n'est nettoyé ni modifié avant elle
   try {
@@ -1342,12 +1492,11 @@ app.whenReady().then(() => {
     startupBackup = { updated: false, error: e.message };
   }
   createWindow();
+  createTray();
   if (settings.mediaBackupDir && (startupBackup.updated || Date.now() - settings.mediaBackupAt > 24 * 3600 * 1000)) runMediaCopy().catch(() => {});
   // Anciennes versions de Konvert → corbeille (résultat affiché par l'interface)
   cleanupResult = cleanOldVersions({ app, shell, appId: 'app.konvert.desktop' }).catch(() => []);
-  app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
-  });
+  app.on('activate', () => showWindow());
 });
 
 app.on('window-all-closed', () => {

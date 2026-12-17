@@ -287,6 +287,37 @@
             <div class="row-text"><b id="cv-clip-label">Passage</b><span id="cv-clip-hint"></span></div>
             <div class="clip-range"><input id="cv-start" class="mono" type="text" placeholder="0:00" aria-label="Début" /><span id="cv-clip-to">à</span><input id="cv-end" class="mono" type="text" placeholder="fin" aria-label="Fin" /></div>
           </div>
+          <div class="clip-strip" id="cv-strip" hidden>
+            <div class="strip-view">
+              <video id="cv-strip-video" muted playsinline preload="metadata" hidden></video>
+              <button type="button" class="icon-btn strip-play" id="cv-strip-play" title="Lire le passage"><svg class="ic sm"><use href="#i-play"/></svg></button>
+            </div>
+            <div class="strip" id="cv-strip-track">
+              <img id="cv-strip-img" alt="" draggable="false" />
+              <span class="strip-shade" id="cv-shade-l"></span><span class="strip-shade" id="cv-shade-r"></span>
+              <span class="strip-sel" id="cv-strip-sel"></span>
+              <span class="strip-head" id="cv-strip-head" hidden></span>
+              <button type="button" class="strip-h" id="cv-h-start" data-h="start" aria-label="Début du passage"></button>
+              <button type="button" class="strip-h" id="cv-h-end" data-h="end" aria-label="Fin du passage"></button>
+            </div>
+            <div class="strip-times mono"><span id="cv-t-start">0:00</span><span id="cv-t-len"></span><span id="cv-t-end"></span></div>
+          </div>
+          <div class="row" id="cv-tempo-row">
+            <div class="row-text"><b>Vitesse</b><span>Accélérer ou faire un ralenti, l’image et le son ensemble</span></div>
+            <div class="select"><select id="cv-tempo">
+              <option value="0.5">Ralenti ×0,5</option><option value="0.75">Un peu lent ×0,75</option><option value="1" selected>Normale</option><option value="1.25">Un peu vite ×1,25</option><option value="1.5">Rapide ×1,5</option><option value="2">Très rapide ×2</option>
+            </select><svg class="ic sm"><use href="#i-chevron"/></svg></div>
+          </div>
+          <div class="row" id="cv-rotate-row">
+            <div class="row-text"><b>Rotation</b><span>Pour une vidéo filmée de travers ou à l’envers</span></div>
+            <div class="select"><select id="cv-rotate">
+              <option value="">Aucune</option><option value="cw">Quart de tour à droite</option><option value="ccw">Quart de tour à gauche</option><option value="180">Demi-tour</option><option value="hflip">Miroir gauche-droite</option><option value="vflip">Miroir haut-bas</option>
+            </select><svg class="ic sm"><use href="#i-chevron"/></svg></div>
+          </div>
+          <div class="row" id="cv-mute-row">
+            <div class="row-text"><b>Couper le son</b><span>La vidéo sort sans aucun son</span></div>
+            <input type="checkbox" class="switch" id="cv-mute" />
+          </div>
           <div class="row" id="cv-crop-row">
             <div class="row-text"><b>Cadrage</b><span>Garde le centre de l’image au format choisi</span></div>
             <div class="select"><select id="cv-crop">
@@ -418,6 +449,16 @@
             </div>
           </div>
         </header>
+        <section class="weekly panel-card" id="fame-weekly">
+          <div class="weekly-head">
+            <div class="weekly-title"><h2>Défis de la semaine</h2><span id="wk-left"></span></div>
+            <button type="button" class="weekly-prize" id="wk-prize">
+              <span class="weekly-prize-img"><img id="wk-prize-img" alt="" /></span>
+              <span class="weekly-prize-text"><em>Habit de la semaine</em><b id="wk-prize-name"></b><span id="wk-prize-state"></span></span>
+            </button>
+          </div>
+          <ol class="weekly-list" id="wk-list"></ol>
+        </section>
         <div class="fame-rarities" id="fame-rarities"></div>
         <div class="fame-filters" role="tablist">
           <button class="chip-tab" data-ff="all" aria-pressed="true">Tous</button>
@@ -620,6 +661,10 @@
           <label class="row">
             <div class="row-text"><b>Notification à la fin</b><span>Quand Konvert n’est pas au premier plan</span></div>
             <input type="checkbox" class="switch" id="set-notify" />
+          </label>
+          <label class="row">
+            <div class="row-text"><b id="set-tray-title">Icône dans la barre des menus</b><span id="set-tray-hint">Fermer la fenêtre garde Konvert ouvert : les téléchargements continuent, et on colle un lien depuis l’icône</span></div>
+            <input type="checkbox" class="switch" id="set-tray" />
           </label>
           <label class="row">
             <div class="row-text"><b>Astuces de Konverto</b><span>Konverto sort de temps en temps du bas de l’écran pour donner un conseil</span></div>

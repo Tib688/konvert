@@ -265,6 +265,16 @@
   });
   $('#download-btn').addEventListener('click', startDownloads);
 
+  // Lien copié puis « Télécharger » depuis l'icône de la barre des menus : la fenêtre peut rester fermée
+  k.onTrayDownload((url) => {
+    if (!url) return;
+    urlInput.value = url;
+    updateDownloadOptions();
+    startDownloads();
+    // Si Konvert a besoin d'un choix (playlist…), on montre la fenêtre
+    setTimeout(() => { if ($$('.modal').some((m) => !m.hidden)) k.showWindow(); }, 2500);
+  });
+
   // Playlist : on montre les vidéos et on garde celles qui sont cochées
   async function choosePlaylist(url) {
     const m = $('#pl-modal');
@@ -397,6 +407,9 @@
     const kind = FORMATS[cvFormat].kind;
     $('#cv-crop-row').hidden = kind === 'audio';
     $('#cv-target-row').hidden = kind !== 'video' || cvFormat === 'avi';
+    $('#cv-tempo-row').hidden = still;
+    $('#cv-rotate-row').hidden = kind === 'audio';
+    $('#cv-mute-row').hidden = kind !== 'video';
     $('#cv-name-ext').textContent = `.${cvFormat}`;
     $('#cv-name').placeholder = files.length > 1 ? 'Nom 1, nom 2…' : 'Nom d’origine';
 
@@ -404,7 +417,182 @@
     $('#convert-btn').disabled = n === 0;
     $('#convert-label').textContent = n > 1 ? `Convertir ${n} fichiers en .${cvFormat}` : `Convertir en .${cvFormat}`;
     $('#convert-hint').textContent = n ? `${n} fichier${n > 1 ? 's' : ''} prêt${n > 1 ? 's' : ''}` : 'Aucun fichier pour l’instant';
+    updateStrip();
   }
+
+  /* ---------- Frise : choisir le passage en faisant glisser ---------- */
+
+  const strip = { file: null, dur: 0, kind: '', a: 0, b: 0, token: 0 };
+  const VIDEO_EXT = /\.(mp4|mov|mkv|webm|avi|m4v|flv|wmv|mpg|mpeg|3gp|ts)$/i;
+  const AUDIO_EXT = /\.(mp3|wav|m4a|aac|flac|ogg|opus)$/i;
+  const clock = (t) => {
+    t = Math.round(t * 10) / 10;
+    const m = Math.floor(t / 60), sec = Math.round((t - m * 60) * 10) / 10;
+    const ss = sec.toFixed(t < 60 && sec % 1 > 0.05 ? 1 : 0).replace('.', ',');
+    return `${m}:${(sec < 10 ? '0' : '') + ss}`;
+  };
+  const parseClock = (v) => {
+    if (!String(v).trim()) return null;
+    const parts = String(v).trim().replace(',', '.').split(':').map(Number);
+    return parts.some(isNaN) ? null : parts.reduce((acc, x) => acc * 60 + x, 0);
+  };
+  const stillOut = () => FORMATS[cvFormat].group === 'still';
+
+  async function updateStrip() {
+    const box = $('#cv-strip');
+    const f = files.length === 1 ? files[0] : null;
+    const usable = f && (VIDEO_EXT.test(f) || AUDIO_EXT.test(f));
+    if (!usable) {
+      box.hidden = true;
+      strip.file = null;
+      stopStrip();
+      return;
+    }
+    if (strip.file !== f) {
+      strip.file = f;
+      strip.dur = 0;
+      const token = ++strip.token;
+      box.hidden = false;
+      box.classList.add('loading');
+      $('#cv-strip-img').removeAttribute('src');
+      const r = await k.mediaStrip(f);
+      if (token !== strip.token) return;
+      box.classList.remove('loading');
+      if (!r || !r.duration) { box.hidden = true; return; }
+      strip.dur = r.duration;
+      strip.kind = r.kind;
+      box.classList.toggle('audio', r.kind === 'audio');
+      if (r.img) $('#cv-strip-img').src = r.img;
+      const v = $('#cv-strip-video');
+      v.hidden = r.kind !== 'video';
+      v.src = (await k.mediaUrl(f))?.url || '';
+      v.onloadedmetadata = () => { v.currentTime = strip.a; };
+      syncFromInputs();
+    }
+    box.hidden = false;
+    box.classList.toggle('single', stillOut());
+    renderStrip();
+  }
+  function syncFromInputs() {
+    const a = parseClock($('#cv-start').value), b = parseClock($('#cv-end').value);
+    strip.a = Math.min(Math.max(0, a ?? 0), strip.dur);
+    strip.b = b === null || b <= strip.a ? strip.dur : Math.min(b, strip.dur);
+  }
+  function renderStrip() {
+    if (!strip.dur) return;
+    const pa = (strip.a / strip.dur) * 100, pb = (strip.b / strip.dur) * 100;
+    const single = stillOut();
+    $('#cv-h-start').style.left = `${pa}%`;
+    $('#cv-h-end').style.left = `${pb}%`;
+    $('#cv-shade-l').style.width = `${pa}%`;
+    $('#cv-shade-r').style.left = `${single ? 100 : pb}%`;
+    $('#cv-shade-r').style.width = single ? '0' : `${100 - pb}%`;
+    $('#cv-strip-sel').style.left = `${pa}%`;
+    $('#cv-strip-sel').style.width = single ? '0' : `${pb - pa}%`;
+    $('#cv-t-start').textContent = clock(strip.a);
+    $('#cv-t-end').textContent = single ? '' : clock(strip.b);
+    const tempo = parseFloat($('#cv-tempo').value) || 1;
+    $('#cv-t-len').textContent = single
+      ? 'L’image prise à cet instant'
+      : `Passage de ${clock((strip.b - strip.a) / tempo)}${tempo !== 1 ? ` (vitesse ×${String(tempo).replace('.', ',')})` : ''}`;
+  }
+  function writeInputs() {
+    $('#cv-start').value = strip.a > 0.05 ? clock(strip.a) : '';
+    $('#cv-end').value = strip.b < strip.dur - 0.05 ? clock(strip.b) : '';
+  }
+  ['#cv-start', '#cv-end'].forEach((sel) => $(sel).addEventListener('input', () => {
+    if (!strip.dur) return;
+    syncFromInputs();
+    renderStrip();
+  }));
+  $('#cv-tempo').addEventListener('change', renderStrip);
+
+  // Glisser une poignée, ou cliquer sur la frise pour y amener la plus proche
+  const seekPreview = (t) => {
+    const v = $('#cv-strip-video');
+    if (strip.kind === 'video' && v.readyState >= 1) { v.pause(); v.currentTime = t; }
+  };
+  function dragHandle(which, e) {
+    const track = $('#cv-strip-track');
+    const rect = track.getBoundingClientRect();
+    const move = (ev) => {
+      const t = Math.min(1, Math.max(0, (ev.clientX - rect.left) / rect.width)) * strip.dur;
+      const gap = Math.min(0.2, strip.dur / 50);
+      if (which === 'start') strip.a = stillOut() ? t : Math.min(t, strip.b - gap);
+      else strip.b = Math.max(t, strip.a + gap);
+      strip.a = Math.max(0, strip.a);
+      strip.b = Math.min(strip.dur, strip.b);
+      renderStrip();
+      writeInputs();
+      seekPreview(which === 'start' ? strip.a : strip.b);
+    };
+    const up = () => {
+      track.classList.remove('dragging');
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      unpreset();
+    };
+    stopStrip();
+    track.classList.add('dragging');
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    move(e);
+  }
+  $('#cv-strip-track').addEventListener('pointerdown', (e) => {
+    if (!strip.dur) return;
+    e.preventDefault();
+    let which = e.target.dataset?.h;
+    if (!which) {
+      const rect = e.currentTarget.getBoundingClientRect();
+      const t = ((e.clientX - rect.left) / rect.width) * strip.dur;
+      which = stillOut() || Math.abs(t - strip.a) <= Math.abs(t - strip.b) ? 'start' : 'end';
+    }
+    $(`#cv-h-${which}`).focus({ preventScroll: true });
+    dragHandle(which, e);
+  });
+  // Flèches du clavier sur une poignée : un dixième de seconde (une seconde avec Maj)
+  $$('.strip-h').forEach((h) => h.addEventListener('keydown', (e) => {
+    if (!['ArrowLeft', 'ArrowRight'].includes(e.key) || !strip.dur) return;
+    e.preventDefault();
+    const d = (e.key === 'ArrowLeft' ? -1 : 1) * (e.shiftKey ? 1 : 0.1);
+    if (h.dataset.h === 'start') strip.a = Math.min(Math.max(0, strip.a + d), stillOut() ? strip.dur : strip.b - 0.1);
+    else strip.b = Math.max(Math.min(strip.dur, strip.b + d), strip.a + 0.1);
+    renderStrip();
+    writeInputs();
+    seekPreview(h.dataset.h === 'start' ? strip.a : strip.b);
+  }));
+
+  // Lire le passage choisi, à la vitesse choisie
+  let playTimer = null;
+  function stopStrip() {
+    const v = $('#cv-strip-video');
+    v.pause();
+    cancelAnimationFrame(playTimer);
+    $('#cv-strip-head').hidden = true;
+    $('#cv-strip-play').innerHTML = icon('play', 'ic sm');
+    $('#cv-strip-play').title = 'Lire le passage';
+  }
+  $('#cv-strip-play').addEventListener('click', async () => {
+    const v = $('#cv-strip-video');
+    if (!v.paused) return stopStrip();
+    if (!strip.dur) return;
+    v.currentTime = strip.a;
+    v.playbackRate = parseFloat($('#cv-tempo').value) || 1;
+    v.muted = false;
+    try { await v.play(); } catch { return; }
+    $('#cv-strip-play').innerHTML = icon('pause', 'ic sm');
+    $('#cv-strip-play').title = 'Arrêter';
+    const head = $('#cv-strip-head');
+    head.hidden = false;
+    const end = stillOut() ? strip.dur : strip.b;
+    const tick = () => {
+      if (v.paused) return stopStrip();
+      if (v.currentTime >= end) { stopStrip(); v.currentTime = strip.a; return; }
+      head.style.left = `${(v.currentTime / strip.dur) * 100}%`;
+      playTimer = requestAnimationFrame(tick);
+    };
+    tick();
+  });
 
   function addFiles(paths) {
     const before = files.length;
@@ -487,6 +675,9 @@
         end: FORMATS[cvFormat].group === 'still' ? '' : $('#cv-end').value,
         crop: FORMATS[cvFormat].kind === 'audio' ? '' : $('#cv-crop').value,
         targetMB: FORMATS[cvFormat].kind === 'video' ? $('#cv-target').value : '',
+        tempo: FORMATS[cvFormat].group === 'still' ? 1 : parseFloat($('#cv-tempo').value) || 1,
+        rotate: FORMATS[cvFormat].kind === 'audio' ? '' : $('#cv-rotate').value,
+        mute: FORMATS[cvFormat].kind === 'video' && $('#cv-mute').checked,
       });
     });
     $('#cv-name').value = '';
@@ -1208,6 +1399,7 @@
     $('#set-next').checked = s.convertNextToSource;
     $('#set-cookies').value = s.cookiesBrowser || '';
     $('#set-notify').checked = s.notify !== false;
+    $('#set-tray').checked = s.tray !== false;
     $('#set-parallel').value = String(s.parallel || 2);
     $('#set-rate').value = s.rateLimit || '';
     $('#set-name').value = s.nameTemplate || 'title-id';
@@ -1233,6 +1425,11 @@
   $('#open-out').addEventListener('click', () => run(k.openOutput()));
   $('#open-out-2').addEventListener('click', () => run(k.openOutput()));
   $('#set-notify').addEventListener('change', (e) => k.setSettings({ notify: e.target.checked }));
+  $('#set-tray').addEventListener('change', (e) => k.setSettings({ tray: e.target.checked }));
+  if (!IS_MAC) {
+    $('#set-tray-title').textContent = 'Icône dans la zone de notification';
+    $('#set-tray-hint').textContent = 'Fermer la fenêtre garde Konvert ouvert en bas à droite : les téléchargements continuent, et on colle un lien depuis l’icône';
+  }
   $('#set-parallel').addEventListener('change', (e) => k.setSettings({ parallel: e.target.value }));
   $('#set-rate').addEventListener('change', (e) => k.setSettings({ rateLimit: e.target.value }));
   $('#set-name').addEventListener('change', (e) => k.setSettings({ nameTemplate: e.target.value }));
@@ -2259,16 +2456,19 @@
   var kvViewer = null;
   var kvSlot = 'head';
   var kvNew = [];
-  const kvOwned = () => W.owned(fame.done, settingsCache.seasonal || []);
+  const kvOwned = () => W.owned(fame.done, [...(settingsCache.seasonal || []), ...(settingsCache.weeklyItems || [])]);
+  // Le niveau compte les succès et les défis de la semaine réussis
+  const withWeekly = (r) => ({ ...r, level: W.levelOf(r.xp + (settingsCache.weeklyXp || 0)) });
   const rarityChip = (r) => `<span class="rarity r-${r}">${W.RARITY[r].name}</span>`;
   const whenK3D = () => new Promise((res) => (window.Konverto3D ? res(window.Konverto3D) : window.addEventListener('konverto3d-ready', () => res(window.Konverto3D), { once: true })));
 
   function fameOnStats(st) {
     fameStats = st || {};
     if (!fameEarned) return; // réglages pas encore chargés
-    const r = W.evaluate(fameStats, fameEarned);
+    const r = withWeekly(W.evaluate(fameStats, fameEarned));
     const first = fame.done.length === 0 && r.fresh.length > 2 && !settingsCache.trophiesSeen;
     fame = r;
+    handleWeekly(fameStats);
     if (r.fresh.length) {
       const now = Date.now();
       r.fresh.forEach((t) => (fameEarned[t.id] = now));
@@ -2292,11 +2492,12 @@
   }
 
   // Petite fête quand un succès tombe
-  function celebrate(t) {
+  function celebrate(t, kicker = 'Succès débloqué') {
     const el = document.createElement('div');
     el.className = `trophy-pop r-${t.rarity}`;
     const reward = W.ITEMS[t.reward]?.name || 'Couleur Or';
-    el.innerHTML = `<span class="tp-cup">${icon('trophy')}</span><div><em>Succès débloqué</em><b></b><span></span></div>`;
+    el.innerHTML = `<span class="tp-cup">${icon('trophy')}</span><div><em></em><b></b><span></span></div>`;
+    $('em', el).textContent = kicker;
     $('b', el).textContent = t.name;
     $('span:last-child', el).innerHTML = `${rarityChip(t.rarity)} `;
     $('span:last-child', el).append(`Récompense : ${reward}`);
@@ -2307,6 +2508,74 @@
     kvViewer?.react('joy');
   }
 
+  /* --- Défis de la semaine --- */
+  var weeklyReady = false;
+  function weeklyState(st) {
+    const wk = W.weekly();
+    let ws = settingsCache.weekly;
+    // Nouvelle semaine : on note où en sont les compteurs pour compter à partir de là
+    if (!ws || ws.key !== wk.key) {
+      ws = { key: wk.key, base: W.baseOf(st || {}), done: {}, won: false };
+      if (!weeklyReady) return { wk, ws }; // statistiques pas encore chargées : rien d'enregistré
+      settingsCache = { ...settingsCache, weekly: ws };
+      k.setSettings({ weekly: ws });
+    }
+    return { wk, ws };
+  }
+  function handleWeekly(st) {
+    if (!fameEarned) return;
+    weeklyReady = true;
+    const { wk, ws } = weeklyState(st);
+    const fresh = wk.challenges.filter((c) => !ws.done[c.id] && c.value(st, ws.base, wk.start) >= c.goal);
+    if (!fresh.length) return;
+    const now = Date.now();
+    fresh.forEach((c) => (ws.done[c.id] = now));
+    let weeklyXp = (settingsCache.weeklyXp || 0) + fresh.length * W.WEEKLY_XP;
+    let weeklyItems = settingsCache.weeklyItems || [];
+    const allDone = !ws.won && wk.challenges.every((c) => ws.done[c.id]);
+    if (allDone) {
+      ws.won = true;
+      weeklyItems = [...new Set([...weeklyItems, wk.item])];
+      kvNew = [...new Set([...kvNew, wk.item])];
+    }
+    settingsCache = { ...settingsCache, weekly: ws, weeklyXp, weeklyItems };
+    k.setSettings({ weekly: ws, weeklyXp, weeklyItems, kvNew });
+    fame = withWeekly(fame);
+    if (allDone) setTimeout(() => celebrate({ name: 'Les 3 défis de la semaine', rarity: 'epic', reward: wk.item }, 'Semaine réussie !'), 400);
+    else fresh.forEach((c, i) => setTimeout(() => toast(`Défi de la semaine réussi : ${c.desc} · +${W.WEEKLY_XP} XP`, 'ok'), i * 1500));
+    kvViewer?.react('joy');
+  }
+  function timeLeft(ms) {
+    const h = Math.max(0, Math.floor(ms / 36e5));
+    const d = Math.floor(h / 24);
+    return d >= 1 ? `${d} j ${h % 24} h` : h >= 1 ? `${h} h` : 'moins d’une heure';
+  }
+  function renderWeekly() {
+    const { wk, ws } = weeklyState(fameStats);
+    const item = W.ITEMS[wk.item];
+    const doneN = wk.challenges.filter((c) => ws.done[c.id]).length;
+    $('#wk-left').textContent = `Nouveaux défis dans ${timeLeft(wk.ends - Date.now())}`;
+    $('#wk-prize-name').textContent = item.name;
+    $('#wk-prize-state').textContent = ws.won ? 'Gagné ! Il est dans ta garde-robe' : `Réussis les 3 défis · ${doneN} / 3`;
+    $('#fame-weekly').classList.toggle('won', !!ws.won);
+    whenK3D().then((K) => { $('#wk-prize-img').src = K.itemThumb(wk.item, item.slot, cleanLook(kvLook).accent); });
+    $('#wk-prize').onclick = () => { kvSlot = item.slot; showView('konverto'); };
+    $('#wk-list').replaceChildren(...wk.challenges.map((c, i) => {
+      const ok = !!ws.done[c.id];
+      const val = ok ? c.goal : Math.min(c.goal, c.value(fameStats, ws.base, wk.start));
+      const li = document.createElement('li');
+      li.className = `weekly-item${ok ? ' done' : ''}`;
+      li.innerHTML = `<span class="weekly-ic">${icon(ok ? 'check' : c.icon)}</span>
+        <div class="weekly-body"><b></b><div class="weekly-prog"><div class="xp-bar sm"><i></i></div><span class="num"></span></div></div>
+        <span class="weekly-xp">${ok ? 'Réussi' : `+${W.WEEKLY_XP} XP`}</span>`;
+      $('b', li).textContent = c.desc;
+      $('.weekly-prog i', li).style.transform = `scaleX(${val / c.goal})`;
+      $('.weekly-prog span', li).textContent = `${val} / ${c.goal}`;
+      li.title = ['Facile', 'Moyen', 'Difficile'][i];
+      return li;
+    }));
+  }
+
   /* --- Page Hall of Fame --- */
   let fameFilter = 'all';
   $$('.fame-filters .chip-tab').forEach((b) => b.addEventListener('click', () => {
@@ -2315,6 +2584,7 @@
     renderFame();
   }));
   function renderFame() {
+    renderWeekly();
     const lv = fame.level;
     $('#fame-lv').textContent = lv.level;
     $('#fame-ring').style.setProperty('--p', `${Math.round(lv.pct * 100)}%`);
@@ -2451,12 +2721,15 @@
       b.setAttribute('aria-pressed', String(kvLook[kvSlot] === id));
       b.innerHTML = `<div class="kv-thumb"><img alt="" /></div><b></b>${has ? rarityChip(it.rarity) : `<span class="kv-lock">${icon('lock', 'ic sm')}<em></em></span>`}${kvNew.includes(id) ? '<span class="kv-new">Nouveau</span>' : ''}`;
       $('b', b).textContent = it.name;
-      if (!has) $('em', b).textContent = it.season !== undefined ? (it.season === 11 ? 'En décembre' : 'En octobre') : `« ${t?.name} »`;
+      const thisWeek = it.weekly && W.weekly().item === id;
+      if (!has) $('em', b).textContent = it.weekly ? (thisWeek ? 'Défis de cette semaine' : 'Défis de la semaine') : it.season !== undefined ? (it.season === 11 ? 'En décembre' : 'En octobre') : `« ${t?.name} »`;
       whenK3D().then((K) => { $('img', b).src = K.itemThumb(id, it.slot, kvLook.accent); });
       b.addEventListener('click', () => {
         if (!has) {
           kvViewer?.react('sad');
-          say(it.season !== undefined ? 'Celui-là, il arrive plus tard dans l’année !' : `Il faut d’abord réussir « ${t?.name} » !`);
+          say(it.weekly
+            ? (thisWeek ? 'Réussis les 3 défis de la semaine et il est à moi !' : 'Celui-là revient avec les défis d’une autre semaine !')
+            : it.season !== undefined ? 'Celui-là, il arrive plus tard dans l’année !' : `Il faut d’abord réussir « ${t?.name} » !`);
           return;
         }
         wear(kvSlot, kvLook[kvSlot] === id ? null : id);
@@ -2619,7 +2892,7 @@
     settingsCache = { ...s, ...settingsCache };
     fameEarned = { ...(s.trophies || {}) };
     kvNew = s.kvNew || [];
-    fame = W.evaluate({}, fameEarned);
+    fame = withWeekly(W.evaluate({}, fameEarned));
     kvLook = s.konvertoLook || kvLook;
     fameOnStats(await k.stats());
     const K = await whenK3D();

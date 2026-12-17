@@ -99,7 +99,7 @@ function logoTexture() {
 
 /* ---------- Les habits ----------
    Chaque habit va dans une case : tête, visage, cou, dos, oreilles ou effet. */
-const HIDES_ANTENNA = ['cap', 'beret', 'party', 'wizard', 'santa', 'witch', 'nightcap'];
+const HIDES_ANTENNA = ['cap', 'beret', 'party', 'wizard', 'santa', 'witch', 'nightcap', 'tophat', 'propeller'];
 function bentCone(color, { r = 0.5, h = 1, bend = 0.5, tex = null } = {}) {
   // Un bonnet qui retombe : un cône lisse dont la pointe se courbe sur le côté
   const g = new THREE.Group();
@@ -389,6 +389,91 @@ const BUILDERS = {
     g.userData.spin = 0.6;
     return g;
   },
+  // Habits des défis de la semaine
+  tophat(acc) {
+    const g = new THREE.Group();
+    const black = mat(0x15161b, { roughness: 0.35, clearcoat: 0.8 });
+    g.add(mesh(new THREE.CylinderGeometry(0.72, 0.72, 0.035, 64), black, [0, 0, 0]));
+    g.add(mesh(new THREE.CylinderGeometry(0.42, 0.44, 0.62, 48), black, [0, 0.32, 0]));
+    g.add(mesh(new THREE.CylinderGeometry(0.445, 0.445, 0.11, 48, 1, true), mat(acc, { side: THREE.DoubleSide }), [0, 0.1, 0]));
+    g.position.set(0, 1.62, 0);
+    g.rotation.z = -0.1;
+    return g;
+  },
+  propeller() {
+    const g = new THREE.Group();
+    const t = stripes('#ff5f6d', '#3dd6ff', 6);
+    t.wrapS = THREE.RepeatWrapping;
+    t.repeat.set(2, 1);
+    g.add(mesh(new THREE.SphereGeometry(0.6, 48, 20, 0, TAU, 0, Math.PI / 2), mat(0xffffff, { map: t }), [0, 0, 0], null, [1, 0.55, 1]));
+    g.add(mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.2, 10), metal(0xc9ccd6), [0, 0.42, 0]));
+    const rotor = new THREE.Group();
+    rotor.position.y = 0.53;
+    rotor.add(mesh(new THREE.SphereGeometry(0.05, 16, 12), mat(0xffd23f)));
+    for (const s of [-1, 1]) rotor.add(mesh(new THREE.BoxGeometry(0.42, 0.015, 0.09), mat(s > 0 ? 0xffd23f : 0x2fc26b), [s * 0.22, 0, 0], [s * 0.35, 0, 0]));
+    rotor.userData.spin = 9;
+    g.add(rotor);
+    g.position.y = 1.5;
+    return g;
+  },
+  monocle() {
+    const g = new THREE.Group();
+    const gold = metal(0xf5c542);
+    const lens = faceAnchor(new THREE.Group(), EYE_Y, EYE_X, 0.075);
+    lens.add(mesh(new THREE.TorusGeometry(0.135, 0.02, 12, 48), gold));
+    lens.add(mesh(new THREE.CircleGeometry(0.125, 32), new THREE.MeshPhysicalMaterial({ color: 0xdff1ff, transparent: true, opacity: 0.2, roughness: 0, clearcoat: 1 })));
+    g.add(lens);
+    // La chaîne qui pend
+    const pts = [];
+    for (let i = 0; i <= 20; i++) {
+      const t = i / 20;
+      pts.push(new THREE.Vector3(0.1 + t * 0.12, -0.13 - t * 0.42 + Math.sin(t * Math.PI) * -0.05, -0.02 * t));
+    }
+    lens.add(mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 40, 0.008, 6), gold));
+    return g;
+  },
+  medal(acc) {
+    const g = new THREE.Group();
+    const ribbon = mat(acc, { roughness: 0.8, clearcoat: 0 });
+    g.add(mesh(new THREE.TorusGeometry(radiusAt(0.86) + 0.015, 0.03, 8, 64), ribbon, [0, 0.86, 0], [Math.PI / 2, 0, 0], [1, 1, 0.6]));
+    const front = faceAnchor(new THREE.Group(), 0.62, 0, 0.05);
+    front.add(mesh(new THREE.BoxGeometry(0.1, 0.2, 0.02), ribbon, [0, 0.12, 0]));
+    front.add(mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.035, 40), mat(0xf5c542, { metalness: 0.35, roughness: 0.3 }), [0, -0.04, 0], [Math.PI / 2, 0, 0]));
+    const star = new THREE.Shape();
+    for (let k = 0; k < 10; k++) {
+      const a = (k / 10) * TAU + Math.PI / 2, r = k % 2 ? 0.035 : 0.085;
+      star[k ? 'lineTo' : 'moveTo'](Math.cos(a) * r, Math.sin(a) * r);
+    }
+    front.add(mesh(new THREE.ExtrudeGeometry(star, { depth: 0.012, bevelEnabled: false }), mat(0xfff4c4, { metalness: 0.2 }), [0, -0.04, 0.018]));
+    g.add(front);
+    return g;
+  },
+  bandana(acc) {
+    const g = new THREE.Group();
+    const dots = canvasTex(256, 256, (c, w, h) => {
+      c.fillStyle = '#' + new THREE.Color(acc).getHexString();
+      c.fillRect(0, 0, w, h);
+      c.fillStyle = 'rgba(255,255,255,0.9)';
+      for (let y = 12; y < h; y += 32) for (let x = (y / 32) % 2 ? 28 : 12; x < w; x += 32) { c.beginPath(); c.arc(x, y, 5, 0, TAU); c.fill(); }
+    });
+    dots.wrapS = dots.wrapT = THREE.RepeatWrapping;
+    const ringTex = dots.clone();
+    ringTex.repeat.set(10, 1);
+    ringTex.needsUpdate = true;
+    dots.repeat.set(3, 3);
+    const m = mat(0xffffff, { map: dots, roughness: 0.85, clearcoat: 0, side: THREE.DoubleSide });
+    g.add(mesh(new THREE.TorusGeometry(radiusAt(0.74) + 0.02, 0.05, 12, 64), mat(0xffffff, { map: ringTex, roughness: 0.85, clearcoat: 0 }), [0, 0.74, 0], [Math.PI / 2, 0, 0]));
+    const tri = new THREE.Shape();
+    tri.moveTo(-0.3, 0);
+    tri.lineTo(0.3, 0);
+    tri.lineTo(0, -0.34);
+    tri.closePath();
+    const front = faceAnchor(new THREE.Group(), 0.74, 0, 0.06);
+    front.add(mesh(new THREE.ShapeGeometry(tri), m, [0, 0, 0], [-0.12, 0, 0], [0.85, 0.85, 1]));
+    g.add(front);
+    return g;
+  },
+  snow() { return particles(['#ffffff', '#dff3ff', '#bfe3ff'], 40, 1.0, 0.07); },
   sparkles() { return particles(['#ffffff', '#fff3b0', '#ffd6f0'], 26, 0.9, 0.06); },
   aura() { return particles(['#ff5f6d', '#ffc371', '#fff07a', '#5ce1a6', '#5cc8ff', '#a17cff'], 60, 1.05, 0.08); },
 };
@@ -577,7 +662,9 @@ export function createKonverto(canvas, { look = {}, interactive = true, zoom = 1
     const w = canvas.clientWidth || 300, h = canvas.clientHeight || 300;
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
-    camera.position.set(0, 1.3, 6.3 / zoom);
+    // Zone étroite : la caméra recule pour que Konverto et ses bras restent entiers
+    const fitW = (2.9 / (2 * Math.tan((15 * Math.PI) / 180) * camera.aspect));
+    camera.position.set(0, 1.3, Math.max(6.3, fitW) / zoom);
     camera.lookAt(0, 1.05, 0);
     camera.updateProjectionMatrix();
   }

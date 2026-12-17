@@ -44,7 +44,8 @@ function audioArgs(fmt, o, src) {
   const filters = [];
   let ch = o.channels === 'auto' ? 0 : +o.channels;
   let hz = !o.rate || o.rate === 'auto' ? 0 : +o.rate;
-  const untouched = !ch && !hz && !o.normalize;
+  const tempo = o.tempo && o.tempo !== 1 ? o.tempo : 0;
+  const untouched = !ch && !hz && !o.normalize && !tempo;
 
   // Garder le son d'origine : simple copie si le codec est déjà le bon
   if (o.bitrate === 'source') {
@@ -52,6 +53,7 @@ function audioArgs(fmt, o, src) {
     o = { ...o, bitrate: fmt === 'opus' ? '256' : '320' };
   }
 
+  if (tempo) filters.push(`atempo=${tempo}`);
   // loudnorm travaille en 192 kHz : on revient ensuite à une fréquence normale
   if (o.normalize) {
     filters.push('loudnorm=I=-14:TP=-1.5:LRA=11');
@@ -144,9 +146,16 @@ function buildConvertArgs(o, output, src = {}, env = {}, ctx = 'cv') {
   const end = parseTime(o.end);
   const args = ['-hide_banner', '-y', '-nostats', '-progress', 'pipe:1'];
   if (start) args.push('-ss', String(start));
+  // La durée du passage se compte dans le fichier de départ, avant tout changement de vitesse
+  if (end && end > (start || 0)) args.push('-t', String(end - (start || 0)));
   args.push('-i', o.input);
   if (o.cover) args.push('-i', o.cover);
-  if (end && end > (start || 0)) args.push('-t', String(end - (start || 0)));
+  // Vitesse : 0,5 (ralenti) à 2 (deux fois plus vite)
+  const tempo = Math.min(2, Math.max(0.5, parseFloat(o.tempo) || 1));
+  const sped = tempo !== 1;
+  const setpts = sped ? `setpts=PTS/${tempo}` : null;
+  // Rotation et miroir, avant le cadrage
+  const turn = { cw: 'transpose=1', ccw: 'transpose=2', '180': 'hflip,vflip', hflip: 'hflip', vflip: 'vflip' }[o.rotate] || null;
 
   // Cadrage : on garde le centre de l'image au format voulu
   const CROPS = {
@@ -155,7 +164,7 @@ function buildConvertArgs(o, output, src = {}, env = {}, ctx = 'cv') {
     '16:9': "crop='min(iw,trunc(ih*16/9))':'min(ih,trunc(iw*9/16))'",
     '4:5': "crop='min(iw,trunc(ih*4/5))':'min(ih,trunc(iw*5/4))'",
   };
-  const crop = CROPS[o.crop] || null;
+  const crop = [turn, CROPS[o.crop]].filter(Boolean).join(',') || null;
   const width = parseInt(opt.width, 10);
   const byWidth = width > 0 ? `scale=${width}:-2:flags=lanczos` : null;
   const byHeight = opt.height && opt.height !== 'auto' ? `scale=-2:'min(ih,${opt.height})':flags=lanczos` : null;
@@ -164,7 +173,7 @@ function buildConvertArgs(o, output, src = {}, env = {}, ctx = 'cv') {
 
   switch (o.format) {
     case 'gif': {
-      const chain = [`fps=${opt.cvfps || 15}`, crop, byWidth].filter(Boolean).join(',');
+      const chain = [setpts, `fps=${opt.cvfps || 15}`, crop, byWidth].filter(Boolean).join(',');
       const dither = opt.dither === 'bayer' ? 'bayer:bayer_scale=5' : opt.dither;
       args.push('-filter_complex',
         `[0:v]${chain},split[a][b];[a]palettegen=max_colors=${opt.colors}:stats_mode=diff[p];[b][p]paletteuse=dither=${dither}:diff_mode=rectangle`,
@@ -183,7 +192,7 @@ function buildConvertArgs(o, output, src = {}, env = {}, ctx = 'cv') {
         else args.push('-q:v', opt.imgq);
         break;
       }
-      args.push('-vf', [`fps=${opt.cvfps || 15}`, crop, byWidth].filter(Boolean).join(','), '-c:v', 'libwebp_anim');
+      args.push('-vf', [setpts, `fps=${opt.cvfps || 15}`, crop, byWidth].filter(Boolean).join(','), '-c:v', 'libwebp_anim');
       if (opt.imgq === 'lossless') args.push('-lossless', '1');
       else args.push('-q:v', opt.imgq);
       args.push('-loop', opt.loop === 'once' ? '1' : '0', '-an');
@@ -195,15 +204,16 @@ function buildConvertArgs(o, output, src = {}, env = {}, ctx = 'cv') {
     case 'avi': {
       const target = parseFloat(o.targetMB) > 0 && src.duration > 0 ? parseFloat(o.targetMB) : 0;
       // Taille maximale ou cadrage : il faut réencoder l'image
-      const codec = o.format === 'avi' ? 'mpeg4' : (target || crop) && (opt.codec === 'copy' || /^prores/.test(opt.codec)) ? 'h264' : opt.codec;
+      const mute = o.mute || opt.sound === 'none';
+      const codec = o.format === 'avi' ? 'mpeg4' : (target || crop || sped) && (opt.codec === 'copy' || /^prores/.test(opt.codec)) ? 'h264' : opt.codec;
       // Téléchargement déjà au bon codec : on copie l'image au lieu de la réencoder
-      const copyVideo = !crop && !target && (codec === 'copy' || (ctx === 'dl' && src.vcodec && FFNAME[codec] === src.vcodec));
+      const copyVideo = !crop && !target && !sped && (codec === 'copy' || (ctx === 'dl' && src.vcodec && FFNAME[codec] === src.vcodec));
       args.push('-map', '0:v:0', '-map', '0:a:0?');
       if (copyVideo) args.push('-c:v', 'copy');
       else if (codec === 'mpeg4') args.push('-c:v', 'mpeg4', '-q:v', String({ max: 2, high: 3, medium: 5, low: 9 }[opt.quality]), '-pix_fmt', 'yuv420p');
       else if (target) {
         // Débit calculé pour tenir dans la taille voulue (avec une petite marge)
-        const audioKb = opt.sound === 'none' ? 0 : 96;
+        const audioKb = mute ? 0 : 96;
         const videoKb = Math.max(80, Math.floor((target * 8192 * 0.92) / src.duration - audioKb));
         const va = videoArgs(codec, opt, env);
         const i = va.indexOf('-crf');
@@ -215,18 +225,19 @@ function buildConvertArgs(o, output, src = {}, env = {}, ctx = 'cv') {
       } else args.push(...videoArgs(codec, opt, env));
       if (codec === 'h265' || (copyVideo && src.vcodec === 'hevc')) if (o.format !== 'mkv') args.push('-tag:v', 'hvc1');
       if (!copyVideo) {
-        const f = [opt.cvfps && opt.cvfps !== 'auto' ? `fps=${opt.cvfps}` : null, crop, byHeight, even].filter(Boolean);
+        const f = [setpts, opt.cvfps && opt.cvfps !== 'auto' ? `fps=${opt.cvfps}` : null, crop, byHeight, even].filter(Boolean);
         args.push('-vf', f.join(','));
       }
       const okAudio = { webm: ['opus', 'vorbis'], mov: ['aac', 'alac', 'mp3'] }[o.format] || [];
       const kb = `${o.forceAudioKb || parseInt(opt.sound, 10) || 192}k`;
-      if (codec === 'copy') args.push('-c:a', 'copy');
-      else if (opt.sound === 'none') args.push('-an');
-      else if (ctx === 'dl' && okAudio.includes(src.acodec)) args.push('-c:a', 'copy');
+      if (mute) args.push('-an');
+      else if (codec === 'copy' && !sped) args.push('-c:a', 'copy');
+      else if (ctx === 'dl' && !sped && okAudio.includes(src.acodec)) args.push('-c:a', 'copy');
       else if (/^prores/.test(codec)) args.push('-c:a', 'pcm_s16le');
       else if (o.format === 'webm') args.push('-c:a', 'libopus', '-b:a', kb, '-ac', '2');
       else if (o.format === 'avi') args.push('-c:a', 'libmp3lame', '-b:a', kb, '-ac', '2');
       else args.push('-c:a', 'aac', '-b:a', kb);
+      if (sped && !mute) args.push('-af', `atempo=${tempo}`);
       if (['mp4', 'mov'].includes(o.format)) args.push('-movflags', '+faststart');
       break;
     }
@@ -238,7 +249,7 @@ function buildConvertArgs(o, output, src = {}, env = {}, ctx = 'cv') {
     case 'wav':
       args.push('-map', '0:a:0');
       if (o.cover && ['mp3', 'm4a', 'flac'].includes(o.format)) args.push('-map', '1:v:0', '-c:v', 'mjpeg', '-disposition:v:0', 'attached_pic');
-      args.push(...audioArgs(o.format, opt, src));
+      args.push(...audioArgs(o.format, { ...opt, tempo: sped ? tempo : 0 }, src));
       if (o.format === 'mp3') args.push('-id3v2_version', '3');
       break;
     case 'jpg':
@@ -251,7 +262,7 @@ function buildConvertArgs(o, output, src = {}, env = {}, ctx = 'cv') {
       throw new Error(`Format non pris en charge : ${o.format}`);
   }
   args.push(output);
-  return { args, start, end };
+  return { args, start, end, tempo };
 }
 
 module.exports = { buildConvertArgs, parseTime, parseProbe };
