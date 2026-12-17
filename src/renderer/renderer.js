@@ -63,6 +63,7 @@
     });
     $('.content').scrollTop = 0;
     moveIndicator();
+    scheduleTip(name);
     if (name === 'download') $('#url').focus();
     if (name === 'profile') {
       renderLibrary();
@@ -973,6 +974,7 @@
     $('#set-next').checked = s.convertNextToSource;
     $('#set-cookies').value = s.cookiesBrowser || '';
     $('#set-notify').checked = s.notify !== false;
+    $('#set-tips').checked = tipsOn = s.tips !== false;
     for (const key of Object.keys(formatOptions)) delete formatOptions[key];
     for (const [key, v] of Object.entries(s.formatOptions || {})) {
       const [ctx, fmt] = key.split(':');
@@ -993,6 +995,11 @@
   $('#open-out').addEventListener('click', () => run(k.openOutput()));
   $('#open-out-2').addEventListener('click', () => run(k.openOutput()));
   $('#set-notify').addEventListener('change', (e) => k.setSettings({ notify: e.target.checked }));
+  $('#set-tips').addEventListener('change', (e) => {
+    tipsOn = e.target.checked;
+    k.setSettings({ tips: tipsOn });
+    if (!tipsOn) hideTip();
+  });
   $('#set-next').addEventListener('change', (e) => k.setSettings({ convertNextToSource: e.target.checked }));
   $('#set-cookies').addEventListener('change', (e) => {
     k.setSettings({ cookiesBrowser: e.target.value });
@@ -1118,7 +1125,7 @@
 
   window.addEventListener('resize', moveIndicator);
   moveIndicator();
-  loadSettings();
+  loadSettings().then(() => scheduleTip(currentView));
   refreshLibrary();
   updateDownloadOptions();
   updateConvertOptions();
@@ -1156,6 +1163,74 @@
     $('#check-update use').setAttribute('href', v.newer ? '#i-download' : '#i-retry');
     return v;
   }
+  /* ---------- Astuces de Konverto ---------- */
+
+  // Il sort du bas de l'écran une fois par page et par lancement, puis repart tout seul
+  const TIPS = {
+    download: [
+      'Tu peux coller plusieurs liens d’un coup : ils se téléchargent les uns après les autres.',
+      'Un lien copié ? Colle-le n’importe où dans la fenêtre, il arrive tout seul dans la barre.',
+      'Pour de la musique, choisis .mp3 : ça se lit sur tous les appareils.',
+      '« Passage » garde seulement un morceau de la vidéo, par exemple de 1:20 à 2:05.',
+      'Instagram ou une vidéo privée ne passe pas ? Active les cookies du navigateur dans les réglages.',
+    ],
+    convert: [
+      'Glisse tes fichiers directement dans la fenêtre, pas besoin de les chercher.',
+      'Une petite vidéo en .gif, c’est parfait pour un mème.',
+      'Le fichier converti arrive à côté de l’original. Tu peux changer ça dans les réglages.',
+    ],
+    profile: [
+      'Appuie sur le signet d’un fichier terminé pour le garder sur ton profil.',
+      'Ton profil est sauvegardé dès que tu le modifies.',
+    ],
+    settings: [
+      'Un site ne marche plus ? « Réparer » remet les téléchargements à jour.',
+      'Tu changes d’ordinateur ? « Exporter » emporte ton profil et tes réglages.',
+    ],
+  };
+  let tipsOn = true;
+  let tipsClosed = false;
+  let tipTimer = 0;
+  let tipLeave = 0;
+  const tipShown = new Set();
+  const tipIndex = {};
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  function hideTip() {
+    clearTimeout(tipTimer);
+    const dock = $('#tip');
+    if (dock.hidden) return;
+    dock.classList.add('leaving');
+    setTimeout(() => { dock.hidden = true; dock.classList.remove('leaving'); }, reducedMotion.matches ? 0 : 200);
+  }
+  function showTip(view, next) {
+    const list = TIPS[view];
+    tipIndex[view] = next ? (tipIndex[view] + 1) % list.length : Math.floor(Math.random() * list.length);
+    $('#tip-text').textContent = list[tipIndex[view]];
+    $('#tip').dataset.view = view;
+    $('#tip').hidden = false;
+    clearTimeout(tipLeave);
+    tipLeave = setTimeout(() => { if (!$('#tip').matches(':hover')) hideTip(); }, 14000);
+  }
+  function scheduleTip(view) {
+    clearTimeout(tipTimer);
+    if (!$('#tip').hidden) hideTip();
+    if (!tipsOn || tipsClosed || !TIPS[view] || tipShown.has(view)) return;
+    tipTimer = setTimeout(() => {
+      if (currentView !== view || $$('.job').length) return; // pas pendant un téléchargement
+      tipShown.add(view);
+      showTip(view);
+    }, 1400);
+  }
+  $('#tip-next').addEventListener('click', () => showTip($('#tip').dataset.view, true));
+  $('#tip-close').addEventListener('click', () => {
+    tipsClosed = true;
+    hideTip();
+  });
+  $('#tip').addEventListener('mouseleave', () => {
+    clearTimeout(tipLeave);
+    tipLeave = setTimeout(hideTip, 4000);
+  });
+
   /* ---------- Panneau admin ---------- */
 
   const day = (t) => new Date(t).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });

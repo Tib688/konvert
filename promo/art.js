@@ -414,6 +414,10 @@ const SCENES = {
     add('png', [-1.1, 0.16, 0.2], 0.52, [0.05, 0.32, 0.06]);
     add('flac', [1.14, -0.3, 0.1], 0.44, [0.05, -0.32, -0.08]);
   } },
+  // Il sort du bas de l'écran pour donner une astuce : seul le haut du corps se voit
+  peek: { size: [220, 180], cam: [[0, 0.62, 6.4], [0, 0.48, 0], 19], setup() {
+    ghost(stage, { pos: [0, -0.02, 0], rot: [0.06, -0.18, -0.04], left: 40, right: 150, mood: 'open', look: [-0.03, 0.01] });
+  } },
   // Bannière du profil : il flotte au milieu de ses fichiers
   cover: { size: [1640, 440], bg: '#2b2170', cam: [[0, 0.2, 9], [0, 0.2, 0], 15], setup() {
     ghost(stage, { pos: [0.55, -0.06, 0.2], rot: [0, -0.08, -0.06], left: 125, right: 140, mood: 'open' });

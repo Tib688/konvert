@@ -62,6 +62,7 @@ const DEFAULT_SETTINGS = {
   profileBio: '',
   profileAvatar: '',
   notify: true,
+  tips: true, // astuces de Konverto en bas de l'écran
   formatOptions: {}, // réglages choisis pour chaque format
   lastVersion: '',
   lastNotified: '', // dernière version signalée par une notification

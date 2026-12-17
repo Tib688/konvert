@@ -95,9 +95,8 @@
 
       <!-- Télécharger -->
       <section class="view" id="view-download" data-view="download">
-        <header class="hero hero-download">
-          <div class="hero-text"><h1>Enregistrer une vidéo depuis un lien</h1><p>YouTube, TikTok, X, Instagram, Twitch, SoundCloud et plus de 1&nbsp;000 autres sites</p></div>
-          <img class="hero-art" src="img/download.webp" alt="" />
+        <header class="view-head page-head">
+          <h1>Enregistrer une vidéo depuis un lien</h1><p>YouTube, TikTok, X, Instagram, Twitch, SoundCloud et plus de 1&nbsp;000 autres sites</p>
         </header>
 
         <div class="composer" id="composer">
@@ -188,9 +187,8 @@
 
       <!-- Convertir -->
       <section class="view" id="view-convert" data-view="convert" hidden>
-        <header class="hero hero-convert">
-          <div class="hero-text"><h1>Changer le format d’un fichier</h1><p>Une vidéo en GIF, un clip en MP3, un MOV en MP4. Tout se fait sur cet ordinateur</p></div>
-          <img class="hero-art" src="img/convert.webp" alt="" />
+        <header class="view-head page-head">
+          <h1>Changer le format d’un fichier</h1><p>Une vidéo en GIF, un clip en MP3, un MOV en MP4. Tout se fait sur cet ordinateur</p>
         </header>
 
         <button id="dropzone" class="dropzone" type="button">
@@ -261,7 +259,6 @@
 
       <!-- Profil -->
       <section class="view" id="view-profile" data-view="profile" hidden>
-        <img class="cover" src="img/cover.webp" alt="" />
         <header class="profile-card">
           <div class="avatar xl" id="avatar"></div>
           <div class="profile-main">
@@ -291,7 +288,6 @@
         </div>
         <ul class="library" id="library"></ul>
         <div class="lib-empty" id="lib-empty">
-          <img class="lib-empty-art" src="img/library.webp" alt="" />
           <b id="lib-empty-title">Rien d’enregistré pour l’instant</b>
           <span>Appuie sur l’icône signet d’un fichier terminé pour le garder sur ton profil</span>
         </div>
@@ -354,6 +350,10 @@
             <input type="checkbox" class="switch" id="set-notify" />
           </label>
           <label class="row">
+            <div class="row-text"><b>Astuces de Konverto</b><span>Konverto sort de temps en temps du bas de l’écran pour donner un conseil</span></div>
+            <input type="checkbox" class="switch" id="set-tips" />
+          </label>
+          <label class="row">
             <div class="row-text"><b>Conversions à côté de l’original</b><span>Sinon dans le dossier des téléchargements</span></div>
             <input type="checkbox" class="switch" id="set-next" />
           </label>
@@ -362,10 +362,6 @@
         <div class="set-backup">
         <h2 class="section-title">Sauvegarde</h2>
         <div class="panel-card rows">
-          <div class="bk-banner">
-            <div><b>Sauvegarde automatique</b><span>Profil, réglages et liste de ta bibliothèque</span></div>
-            <img src="img/backup.webp" alt="" />
-          </div>
           <div class="row">
             <div class="row-text"><b>Profil, réglages et bibliothèque</b><span id="bk-last"></span></div>
             <button class="btn ghost sm" id="bk-now" type="button">Sauvegarder maintenant</button>
@@ -446,6 +442,18 @@
         <p class="fine">Konvert ne contient ni pub ni traqueur. Télécharge uniquement des contenus que tu as le droit d’utiliser.</p>
       </section>
     </main>
+
+    <!-- Konverto et ses astuces, par-dessus le bas de la page -->
+    <div class="tip-dock" id="tip" hidden>
+      <div class="tip-bubble" role="status">
+        <p id="tip-text"></p>
+        <div class="tip-actions">
+          <button class="btn xs" id="tip-next" type="button">Autre astuce</button>
+          <button class="tip-close" id="tip-close" type="button" aria-label="Masquer les astuces" title="Masquer les astuces"><svg class="ic sm"><use href="#i-x"/></svg></button>
+        </div>
+      </div>
+      <img class="tip-ghost" src="img/peek.webp" alt="" />
+    </div>
 
     <!-- Activité -->
     <aside class="activity">

@@ -510,12 +510,6 @@ input[type="number"]::-webkit-inner-spin-button { opacity: 0.4; }
 /* ============ Illustrations ============ */
 /* Konverto, le fantôme-robot et les objets, sur des aplats francs (rendus par build/make-art.js) */
 .content { scrollbar-gutter: stable; }
-.hero { position: relative; display: flex; align-items: center; height: 216px; margin: 16px 0 24px; padding: 24px 32px; border-radius: 20px; background: var(--hero); color: #16130f; }
-.hero-download { --hero: #ff7a4d; }
-.hero-convert { --hero: #35c9a5; }
-.hero-text { width: 46%; }
-.hero-text p { margin: 8px 0 0; font-size: 14px; line-height: 20px; text-wrap: pretty; }
-.hero-art { position: absolute; right: 8px; bottom: 0; height: 240px; pointer-events: none; border-bottom-right-radius: 20px; }
 
 .format-card img { width: 56px; height: 56px; }
 .chips img { width: 48px; height: 48px; }
@@ -533,20 +527,10 @@ input[type="number"]::-webkit-inner-spin-button { opacity: 0.4; }
 .thumb .fmt-mini { width: 36px; height: 36px; }
 .lib-thumb .fmt-mini { width: 112px; height: 112px; }
 
-.cover { display: block; width: 100%; height: clamp(176px, 26cqw, 360px); margin-top: 8px; border-radius: 20px; object-fit: cover; object-position: 50% 40%; }
-.cover + .profile-card { padding: 0 24px; }
-.cover + .profile-card .avatar { margin-top: -48px; box-shadow: 0 0 0 5px var(--bg); }
-.cover + .profile-card .profile-main { padding-top: 16px; }
-
 .empty-art { width: 220px; margin-bottom: 16px; border-radius: 16px; background: #35c9a5; }
-.lib-empty-art { width: 280px; margin-bottom: 16px; border-radius: 20px; background: var(--video); }
 .lib-empty { padding-top: 24px; }
 
-.bk-banner { display: flex; align-items: flex-end; justify-content: space-between; height: 136px; padding: 0 16px 0 24px; border-radius: 11px 11px 0 0; background: #ffcb52; color: #16130f; overflow: hidden; }
-.bk-banner div { align-self: center; display: flex; flex-direction: column; gap: 4px; }
-.bk-banner b { font-size: 19px; line-height: 24px; font-weight: 600; }
-.bk-banner img { height: 168px; margin-bottom: -18px; }
-@media (prefers-color-scheme: light) { .fmt-ext { color: #fff; } .lib-empty-art { background: #8fb8ff; } }
+@media (prefers-color-scheme: light) { .fmt-ext { color: #fff; } }
 
 /* ============ Adaptation à la fenêtre ============ */
 /* Les pages suivent la largeur du contenu (conteneur), l'ossature celle de la fenêtre */
@@ -576,25 +560,15 @@ input[type="number"]::-webkit-inner-spin-button { opacity: 0.4; }
   .set-files { grid-area: 1 / 1; }
   .set-more { grid-area: 2 / 1; }
   .set-backup { grid-area: 1 / 2 / 3 / 3; }
-  .hero { height: 264px; padding: 32px 48px; }
-  .hero h1 { font-size: 40px; line-height: 46px; }
-  .hero-text { max-width: 560px; }
-  .hero-text p { margin-top: 12px; font-size: 16px; line-height: 24px; }
-  .hero-art { height: 292px; right: 40px; }
   .composer-row { padding: 12px 12px 12px 20px; }
   .composer-row input { height: 44px; font-size: 17px; }
   .composer-row .btn { height: 44px; }
   .dropzone { padding: 32px; }
   .format-card { padding: 16px 4px; }
   .format-card img { width: 64px; height: 64px; }
-  .cover { height: min(27cqw, 360px); }
   .library { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
 }
 @container page (min-width: 1280px) {
-  .hero { height: 300px; }
-  .hero h1 { font-size: 48px; line-height: 54px; }
-  .hero-text { max-width: 640px; }
-  .hero-art { height: 332px; right: 72px; }
   .format-card img { width: 80px; height: 80px; }
   .chips img { width: 56px; height: 56px; }
   .avatar.xl { width: 136px; height: 136px; font-size: 54px; }
@@ -607,17 +581,9 @@ input[type="number"]::-webkit-inner-spin-button { opacity: 0.4; }
 
 /* Étroit */
 @container page (max-width: 600px) {
-  .hero { height: 184px; padding: 20px 24px; }
-  .hero h1 { font-size: 22px; line-height: 28px; }
-  .hero-text p { font-size: 13px; line-height: 18px; }
-  .hero-art { height: 200px; right: 0; }
   .format-card img { width: 48px; height: 48px; }
 }
 @container page (max-width: 480px) {
-  .hero-text { width: 54%; }
-  .hero-text p { display: none; }
-  .hero-art { right: -48px; }
-  .hero { overflow: hidden; }
   #paste span { display: none; }
   .fmt-facts { grid-template-columns: 1fr 1fr; }
   .fmt-panel .select select, .fmt-panel .input-unit { width: 180px; }
@@ -654,3 +620,39 @@ input[type="number"]::-webkit-inner-spin-button { opacity: 0.4; }
   .thumb { width: 96px; height: 54px; }
   .job { padding: 10px; }
 }
+
+/* En-tête simple des pages Télécharger et Convertir */
+.page-head h1 { margin: 0; }
+.page-head p { margin: 6px 0 0; font-size: 14px; line-height: 20px; color: var(--text-3); }
+.page-head { margin-bottom: 28px; }
+
+/* Konverto et ses astuces : par-dessus le bas de la page, il sort du bord de l'écran */
+.content { grid-column: 2; grid-row: 1; }
+.tip-dock { grid-column: 2; grid-row: 1; align-self: end; justify-self: end; z-index: 5; display: flex; align-items: flex-end; gap: 4px; margin-right: 24px; pointer-events: none; }
+.tip-dock[hidden] { display: none; }
+.tip-dock[data-view="convert"] { justify-self: start; margin: 0 0 0 16px; flex-direction: row-reverse; }
+.tip-ghost { width: 148px; margin-bottom: -2px; transform-origin: 50% 100%; animation: tip-up 320ms var(--ease) both; }
+.tip-bubble { position: relative; width: 264px; margin-bottom: 84px; padding: 12px 12px 8px 14px; border-radius: 14px; background: var(--card); border: 1px solid var(--line-strong); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28); pointer-events: auto; transform-origin: 100% 100%; animation: tip-pop 220ms var(--ease) 140ms both; }
+.tip-dock[data-view="convert"] .tip-bubble { transform-origin: 0 100%; }
+.tip-bubble::after { content: ""; position: absolute; right: -6px; bottom: 18px; width: 10px; height: 10px; background: var(--card); border: solid var(--line-strong); border-width: 1px 1px 0 0; transform: rotate(45deg); }
+.tip-dock[data-view="convert"] .tip-bubble::after { right: auto; left: -6px; transform: rotate(-135deg); }
+.tip-bubble p { margin: 0; font-size: 13px; line-height: 18px; color: var(--text); text-wrap: pretty; }
+.tip-actions { display: flex; align-items: center; justify-content: space-between; margin-top: 6px; }
+.tip-actions .btn { margin-left: -8px; background: none; color: var(--sec-profile); font-weight: 500; }
+.tip-actions .btn:active { transform: scale(0.97); }
+.tip-close { display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 8px; background: none; color: var(--text-3); transition: background-color var(--fast) var(--ease), color var(--fast) var(--ease); }
+@media (hover: hover) and (pointer: fine) { .tip-close:hover { background: var(--raised); color: var(--text); } }
+.tip-dock.leaving .tip-ghost { animation: tip-down 180ms ease-in both; }
+.tip-dock.leaving .tip-bubble { animation: tip-out 150ms ease-in both; }
+@keyframes tip-up { from { transform: translateY(100%); } }
+@keyframes tip-down { to { transform: translateY(100%); } }
+@keyframes tip-pop { from { opacity: 0; transform: scale(0.95); } }
+@keyframes tip-out { to { opacity: 0; transform: scale(0.97); } }
+@keyframes tip-fade { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .tip-ghost, .tip-bubble, .tip-dock.leaving .tip-ghost, .tip-dock.leaving .tip-bubble { animation-name: tip-fade; }
+}
+@media (max-width: 700px) { .tip-dock { display: none !important; } }
+
+/* Konverto qui dort : plus discret dans le panneau d'activité */
+.empty-art { width: 152px; }
