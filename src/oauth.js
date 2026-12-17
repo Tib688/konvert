@@ -56,20 +56,20 @@ function waitForCode({ port = 0, path = '/', build }) {
   });
 }
 
-async function postForm(url, form) {
+async function askServer(url, body, who) {
   let res;
   try {
-    res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(form), signal: AbortSignal.timeout(15000) });
+    res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(20000) });
   } catch {
     throw fail('Pas de connexion Internet. Vérifie ta connexion et réessaie.', 'OFFLINE');
   }
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw fail('La connexion n’a pas abouti. Réessaie.', 'OAUTH');
+  if (!res.ok) throw fail(data.error || `${who} ne répond pas pour le moment. Réessaie dans un moment.`, 'SERVER');
   return data;
 }
 
-// Google : code avec PKCE, échangé contre un jeton que Firebase sait vérifier
-async function google({ clientId, clientSecret }) {
+// Google : code avec PKCE, échangé par le serveur de Konvert (qui garde le secret Google)
+async function google({ clientId, server }) {
   const verifier = b64url(crypto.randomBytes(32));
   const challenge = b64url(crypto.createHash('sha256').update(verifier).digest());
   const { code, redirectUri } = await waitForCode({
@@ -78,9 +78,7 @@ async function google({ clientId, clientSecret }) {
       code_challenge: challenge, code_challenge_method: 'S256', state, prompt: 'select_account',
     })}`,
   });
-  const t = await postForm(process.env.KONVERT_GOOGLE_TOKEN_URL || 'https://oauth2.googleapis.com/token', {
-    client_id: clientId, client_secret: clientSecret, code, code_verifier: verifier, grant_type: 'authorization_code', redirect_uri: redirectUri,
-  });
+  const t = await askServer(`${server}/api/google`, { code, verifier, redirectUri }, 'Google');
   return `id_token=${encodeURIComponent(t.id_token)}&access_token=${encodeURIComponent(t.access_token)}&providerId=google.com`;
 }
 
@@ -93,14 +91,8 @@ async function discord({ clientId, server }) {
       client_id: clientId, redirect_uri: redirect, response_type: 'code', scope: 'identify email', state, prompt: 'none',
     })}`,
   });
-  let res;
-  try {
-    res = await fetch(`${server}/api/discord`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code, redirectUri }), signal: AbortSignal.timeout(20000) });
-  } catch {
-    throw fail('Pas de connexion Internet. Vérifie ta connexion et réessaie.', 'OFFLINE');
-  }
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok || !data.customToken) throw fail(data.error || 'Discord ne répond pas pour le moment. Réessaie dans un moment.', 'DISCORD');
+  const data = await askServer(`${server}/api/discord`, { code, redirectUri }, 'Discord');
+  if (!data.customToken) throw fail('Discord ne répond pas pour le moment. Réessaie dans un moment.', 'DISCORD');
   return data; // { customToken, profile: { username, name, email, avatar } }
 }
 

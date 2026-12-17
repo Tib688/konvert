@@ -149,7 +149,7 @@ function status() {
   if (!enabled()) return { enabled: false, user: null };
   return {
     enabled: true,
-    providers: { google: !!(config.googleClientId && config.googleClientSecret), discord: !!(config.discordClientId && config.authServer) },
+    providers: { google: !!(config.googleClientId && config.authServer), discord: !!(config.discordClientId && config.authServer) },
     user: session ? { uid: session.uid, email: session.email, provider: session.provider || 'password', ...session.profile } : null,
     needsProfile: !!session && !session.profile?.pseudo,
     hints: session && !session.profile?.pseudo ? session.hints || {} : null,

@@ -895,7 +895,7 @@ ipcMain.handle('account:signOut', () => {
 // Google et Discord : la page de connexion s'ouvre dans le navigateur
 ipcMain.handle('account:google', attempt(async () => {
   const c = account.providerConfig();
-  const s = await account.signInWithGoogle(await oauth.google({ clientId: c.googleClientId, clientSecret: c.googleClientSecret }));
+  const s = await account.signInWithGoogle(await oauth.google({ clientId: c.googleClientId, server: c.authServer }));
   if (s.user && !s.needsProfile) applyAccountProfile(s.user);
   win?.focus();
   return accountView();
