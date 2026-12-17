@@ -7,6 +7,6 @@ module.exports = {
   // « Se connecter avec Google » et « avec Discord » : identifiants publics.
   // Les secrets Google et Discord restent sur le serveur de Konvert (dossier server/), jamais ici.
   googleClientId: '981787634031-48ro0b3adg6f0eqkuc51u00m2ktvl27d.apps.googleusercontent.com',
-  discordClientId: '',
-  authServer: '',
+  discordClientId: '1583085613790531647',
+  authServer: 'https://konvert-auth.vercel.app',
 };
