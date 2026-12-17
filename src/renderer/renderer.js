@@ -969,7 +969,9 @@
     const patch = { name: $('#e-name').value, handle: $('#e-handle').value, bio: $('#e-bio').value };
     if (draftPhoto === null) patch.avatar = null;
     else if (draftPhoto) patch.avatar = draftPhoto.path;
-    const { saved, ...next } = await k.profileSave(patch);
+    const r = await k.profileSave(patch);
+    if (r.error) return toast(r.error, 'err');
+    const { saved, ...next } = r;
     profile = next;
     renderProfile();
     refreshBackup();
@@ -1281,7 +1283,7 @@
     if (!$('#tip').hidden) hideTip();
     if (!tipsOn || tipsClosed || !TIPS[view] || tipShown.has(view)) return;
     tipTimer = setTimeout(() => {
-      if (currentView !== view || $$('.job').length) return; // pas pendant un téléchargement
+      if (currentView !== view || $$('.job').length || authOpen() || touring()) return; // pas pendant un téléchargement ni la visite
       tipShown.add(view);
       showTip(view);
     }, 1400);
@@ -1388,6 +1390,396 @@
     if (!e.target.open || $('#help-q').value.trim()) return;
     $$('#faq details[open]').forEach((d) => d !== e.target && (d.open = false));
   }, true);
+
+  /* ---------- Compte : créer un compte ou se connecter, une seule fois par appareil ---------- */
+
+  let account = { enabled: false, user: null };
+  const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const authOpen = () => !$('#auth').hidden;
+
+  function authStep(name) {
+    const cur = $('.auth-step:not([hidden])');
+    const next = $(`.auth-step[data-step="${name}"]`);
+    if (cur === next) return;
+    $$('.auth-error, .auth-ok').forEach((e) => (e.hidden = true));
+    if (cur) cur.hidden = true;
+    next.hidden = false;
+    next.classList.remove('entering');
+    void next.offsetWidth;
+    next.classList.add('entering');
+    // Le mail tapé suit d'un écran à l'autre
+    const mail = $('#su-email').value || $('#si-email').value;
+    if (name === 'signin' && !$('#si-email').value) $('#si-email').value = mail;
+    if (name === 'reset') $('#rs-email').value = $('#si-email').value;
+    if (name === 'signup' && !$('#su-pseudo').value && profile.handle) $('#su-pseudo').value = profile.handle;
+    if (name === 'profile') {
+      paintAvatar($('#sp-avatar'), profile.name, profile.avatar);
+      $('#sp-bio').value = profile.bio || '';
+      $('#sp-count').textContent = `${$('#sp-bio').value.length}/80`;
+    }
+    setTimeout(() => $('input, textarea, button.primary', next)?.focus(), 60);
+  }
+  function openAuth(step = 'welcome') {
+    hideTip(true);
+    $('#auth').hidden = false;
+    $('#auth').classList.remove('leaving');
+    $$('.auth-step').forEach((s) => (s.hidden = true));
+    authStep(step);
+  }
+  function closeAuth() {
+    const a = $('#auth');
+    a.classList.add('leaving');
+    setTimeout(() => { a.hidden = true; a.classList.remove('leaving'); }, reduced() ? 0 : 220);
+  }
+  $('#auth').addEventListener('click', (e) => {
+    const to = e.target.closest('[data-to]');
+    if (to) authStep(to.dataset.to);
+    const eye = e.target.closest('.pw-eye');
+    if (eye) {
+      const input = eye.previousElementSibling;
+      input.type = input.type === 'password' ? 'text' : 'password';
+      eye.classList.toggle('on', input.type === 'text');
+      eye.title = input.type === 'text' ? 'Cacher' : 'Afficher';
+    }
+  });
+
+  function showError(id, msg) {
+    const el = $(id);
+    el.textContent = msg;
+    el.hidden = !msg;
+  }
+  // Bouton occupé pendant l'appel au serveur
+  async function busy(btn, fn) {
+    if (btn.disabled) return;
+    btn.disabled = true;
+    btn.classList.add('loading');
+    try { return await fn(); } finally { btn.disabled = false; btn.classList.remove('loading'); }
+  }
+  // Une erreur montre aussi le champ en cause, avec un petit mouvement
+  function shake(input) {
+    input?.closest('.edit-field')?.classList.add('bad');
+    if (input && !reduced()) input.closest('.edit-field').animate([{ translate: '0' }, { translate: '-5px' }, { translate: '4px' }, { translate: '-2px' }, { translate: '0' }], { duration: 280, easing: 'ease-out' });
+    input?.focus();
+  }
+  $('#auth').addEventListener('input', (e) => {
+    const field = e.target.closest('.edit-field');
+    if (!field?.classList.contains('bad')) return;
+    field.classList.remove('bad');
+    $('.auth-error', e.target.closest('.auth-step')).hidden = true;
+  });
+
+  // Âge d'après la date de naissance, comme le serveur
+  function ageFrom(value) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value || '');
+    if (!m) return -1;
+    const now = new Date();
+    let age = now.getFullYear() - +m[1];
+    if (now.getMonth() + 1 < +m[2] || (now.getMonth() + 1 === +m[2] && now.getDate() < +m[3])) age -= 1;
+    return age;
+  }
+  $('#su-birth').max = new Date().toISOString().slice(0, 10);
+
+  // Force du mot de passe : trois barres
+  $('#su-pass').addEventListener('input', (e) => {
+    const v = e.target.value;
+    const level = !v ? 0 : v.length < 8 ? 1 : (/[a-z]/i.test(v) && /\d/.test(v) && (v.length >= 12 || /[^a-z0-9]/i.test(v))) ? 3 : 2;
+    $('#su-meter').dataset.level = level;
+    $('#su-pass-hint').textContent = ['Au moins 8 caractères', 'Trop court', 'Correct. Ajoute des chiffres ou des signes pour le renforcer.', 'Solide'][level];
+  });
+
+  // Pseudo : nettoyé en direct, puis on demande s'il est libre
+  let pseudoTimer;
+  $('#su-pseudo').addEventListener('input', (e) => {
+    const clean = e.target.value.toLowerCase().replace(/[^a-z0-9._]/g, '');
+    if (clean !== e.target.value) e.target.value = clean;
+    const hint = $('#su-pseudo-hint');
+    hint.className = '';
+    hint.textContent = 'Lettres, chiffres, points et tirets bas';
+    clearTimeout(pseudoTimer);
+    if (clean.length < 3) return;
+    pseudoTimer = setTimeout(async () => {
+      const r = await k.accountPseudo(clean);
+      if ($('#su-pseudo').value !== clean || r.error) return;
+      hint.className = r.free ? 'ok' : 'bad';
+      hint.textContent = r.free ? `@${clean} est libre` : `@${clean} est déjà pris`;
+    }, 450);
+  });
+
+  $('#auth [data-step="signup"]').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const email = $('#su-email').value.trim();
+    const password = $('#su-pass').value;
+    const birthdate = $('#su-birth').value;
+    const pseudo = $('#su-pseudo').value.trim();
+    const age = ageFrom(birthdate);
+    const err = (msg, input) => { showError('#su-error', msg); shake(input); };
+    if (!/^\S+@\S+\.\S+$/.test(email)) return err('Écris ton mail, par exemple toi@exemple.com', $('#su-email'));
+    if (password.length < 8) return err('Mot de passe trop court : au moins 8 caractères', $('#su-pass'));
+    if (age < 0 || age > 120) return err('Indique ta date de naissance', $('#su-birth'));
+    if (age < 13) return err('Il faut avoir au moins 13 ans pour créer un compte', $('#su-birth'));
+    if (!/^[a-z0-9._]{3,24}$/.test(pseudo)) return err('Pseudo : 3 à 24 caractères, lettres, chiffres, points et tirets bas', $('#su-pseudo'));
+    busy($('#su-submit'), async () => {
+      const r = await k.accountSignUp({ email, password, birthdate, pseudo });
+      if (r.error) {
+        const field = /pseudo/i.test(r.error) ? '#su-pseudo' : /mail|compte existe/i.test(r.error) ? '#su-email' : /passe/i.test(r.error) ? '#su-pass' : /naissance|ans/.test(r.error) ? '#su-birth' : null;
+        return err(r.error, field && $(field));
+      }
+      account = r;
+      profile = { ...profile, ...r.profile };
+      renderProfile();
+      renderAccount();
+      $('#su-pass').value = '';
+      authStep('profile');
+    });
+  });
+
+  // Étape 2 : photo et bio, puis la visite avec Konverto
+  let signupPhoto;
+  $('#sp-photo').addEventListener('click', async () => {
+    const r = await k.pickPhoto();
+    if (!r) return;
+    if (r.error) return showError('#sp-error', r.error);
+    signupPhoto = r;
+    paintAvatar($('#sp-avatar'), profile.name, r.url);
+  });
+  $('#sp-bio').addEventListener('input', (e) => ($('#sp-count').textContent = `${e.target.value.length}/80`));
+  function finishSignup() {
+    signupPhoto = undefined;
+    closeAuth();
+    setTimeout(startTour, reduced() ? 50 : 420);
+  }
+  $('#sp-skip').addEventListener('click', finishSignup);
+  $('#sp-done').addEventListener('click', () => busy($('#sp-done'), async () => {
+    const bio = $('#sp-bio').value;
+    if (!signupPhoto && bio === (profile.bio || '')) return finishSignup();
+    const r = await k.profileSave({ name: profile.name, handle: profile.handle, bio, avatar: signupPhoto?.path });
+    if (r.error) return showError('#sp-error', r.error);
+    const { saved, ...next } = r;
+    profile = next;
+    renderProfile();
+    finishSignup();
+  }));
+
+  $('#auth [data-step="signin"]').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const email = $('#si-email').value.trim();
+    const password = $('#si-pass').value;
+    if (!email) return showError('#si-error', 'Écris ton mail'), shake($('#si-email'));
+    if (!password) return showError('#si-error', 'Écris ton mot de passe'), shake($('#si-pass'));
+    busy($('#si-submit'), async () => {
+      const r = await k.accountSignIn({ email, password });
+      if (r.error) return showError('#si-error', r.error), shake(/passe|incorrect/.test(r.error) ? $('#si-pass') : null);
+      account = r;
+      profile = { ...profile, ...r.profile };
+      renderProfile();
+      renderAccount();
+      $('#si-pass').value = '';
+      closeAuth();
+      toast(`Content de te revoir${profile.name ? `, ${profile.name}` : ''} !`, 'ok');
+    });
+  });
+
+  $('#auth [data-step="reset"]').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const email = $('#rs-email').value.trim();
+    if (!/^\S+@\S+\.\S+$/.test(email)) return showError('#rs-error', 'Écris le mail de ton compte'), shake($('#rs-email'));
+    busy($('#rs-submit'), async () => {
+      const r = await k.accountReset(email);
+      if (r?.error && !/incorrect/.test(r.error)) return showError('#rs-error', r.error);
+      // On ne dit jamais si un compte existe pour ce mail
+      showError('#rs-error', '');
+      $('#rs-ok').hidden = false;
+    });
+  });
+
+  // Réglages → Compte
+  function renderAccount() {
+    $('#set-account').hidden = !account.enabled;
+    const u = account.user;
+    $('#acc-email').textContent = u ? u.email : 'Pas connecté';
+    $('#acc-hint').textContent = u ? `@${u.pseudo || profile.handle} · connecté sur cet ordinateur, même après les mises à jour` : '';
+    $('#acc-out').hidden = !u;
+  }
+  $('#acc-out').addEventListener('click', async () => {
+    account = await k.accountSignOut();
+    renderAccount();
+    toast('Tu es déconnecté', 'ok');
+    openAuth('welcome');
+  });
+
+  async function startAccount() {
+    account = await k.accountStatus();
+    renderAccount();
+    if (!account.enabled) return;
+    if (!account.user) return openAuth('welcome');
+    // Déjà connecté sur cet appareil : on renouvelle en arrière-plan, sans rien demander
+    const r = await k.accountRefresh();
+    if (r.error) return;
+    account = r;
+    renderAccount();
+    if (!r.user) return openAuth('signin');
+    profile = { ...profile, ...r.profile };
+    renderProfile();
+  }
+
+  /* ---------- Visite guidée : Konverto vole d'un endroit à l'autre ---------- */
+
+  const TOUR = [
+    { title: 'Salut, moi c’est Konverto !', text: 'Je vais te montrer Konvert en quelques secondes. Suis-moi !' },
+    { at: '#composer', view: 'download', text: 'Colle ici le lien d’une vidéo : YouTube, TikTok, Instagram… Tu peux aussi coller n’importe où dans la fenêtre.' },
+    { at: '#view-download .col-format', view: 'download', text: 'Choisis le format. .mp4 pour une vidéo, .mp3 pour la musique. Dans le doute, garde .mp4.' },
+    { at: '.activity', text: 'Tes téléchargements arrivent ici. Tu vois chaque étape, la vitesse et le temps restant.' },
+    { at: '.nav-item[data-view="convert"]', text: 'Ici, tu changes le format d’un fichier que tu as déjà sur ton ordinateur.' },
+    { at: '.nav-item[data-view="help"]', text: 'Perdu ? L’Aide explique tout en images.' },
+    { at: '.me', text: 'Ton profil est ici, et les réglages juste à côté.' },
+    { title: 'À toi de jouer !', text: 'Je repasserai de temps en temps avec une astuce. Bon téléchargement !' },
+  ];
+  const GHOST = { w: 104, h: 114 };
+  let tourAt = -1;
+  let ghostPos = null;
+  let flight = null;
+  const touring = () => tourAt >= 0;
+
+  function startTour() {
+    hideTip(true);
+    showView('download', { animate: false });
+    $('#tour').hidden = false;
+    $('#tour').classList.remove('leaving');
+    $('#tour-dots').replaceChildren(...TOUR.map(() => document.createElement('i')));
+    ghostPos = null;
+    tourAt = -1;
+    tourGo(0);
+  }
+  function endTour() {
+    tourAt = -1;
+    flight?.cancel();
+    $('#tour').classList.add('leaving');
+    setTimeout(() => { $('#tour').hidden = true; $('#tour').classList.remove('leaving'); }, reduced() ? 0 : 260);
+  }
+
+  // Où se poser : à côté de l'élément montré, du côté où il y a de la place
+  function placeFor(step) {
+    const W = innerWidth, H = innerHeight;
+    const el = step.at && $(step.at);
+    const r = el && el.getBoundingClientRect();
+    const bubbleW = Math.min(300, W - 48);
+    if (!r || !r.width) {
+      const x = Math.round(W / 2 - (GHOST.w + 16 + bubbleW) / 2);
+      return { spot: null, ghost: { x, y: Math.round(H / 2 - GHOST.h / 2) }, bubble: 'right', flip: false };
+    }
+    const clampY = (y) => Math.max(16, Math.min(H - GHOST.h - 16, y));
+    const spot = { x: r.left - 6, y: r.top - 6, w: r.width + 12, h: r.height + 12 };
+    const roomRight = W - r.right, roomLeft = r.left;
+    const need = GHOST.w + 16 + bubbleW + 24;
+    if (roomRight >= need || (roomRight >= roomLeft && roomRight >= GHOST.w + 32)) {
+      return { spot, ghost: { x: r.right + 16, y: clampY(r.top + Math.min(r.height, 200) / 2 - GHOST.h / 2) }, bubble: roomRight >= need ? 'right' : 'below', flip: true };
+    }
+    if (roomLeft >= need) {
+      return { spot, ghost: { x: r.left - 16 - GHOST.w, y: clampY(r.top + Math.min(r.height, 200) / 2 - GHOST.h / 2) }, bubble: 'left', flip: false };
+    }
+    // Pas de place sur les côtés : au-dessus ou en dessous de l'élément
+    const below = H - r.bottom > r.top;
+    const x = Math.max(16, Math.min(W - GHOST.w - bubbleW - 32, r.left + 24));
+    return { spot, ghost: { x, y: below ? Math.min(H - GHOST.h - 16, r.bottom + 12) : Math.max(16, r.top - GHOST.h - 12) }, bubble: 'right', flip: false };
+  }
+
+  function placeBubble(p) {
+    const b = $('#tour-bubble');
+    const W = innerWidth, H = innerHeight;
+    const bw = b.offsetWidth, bh = b.offsetHeight;
+    let x, y;
+    if (p.bubble === 'right') { x = p.ghost.x + GHOST.w + 12; y = p.ghost.y + 8; }
+    else if (p.bubble === 'left') { x = p.ghost.x - bw - 12; y = p.ghost.y + 8; }
+    else { x = p.ghost.x - bw / 2 + GHOST.w / 2; y = p.ghost.y + GHOST.h + 8; }
+    x = Math.max(16, Math.min(W - bw - 16, x));
+    y = Math.max(16, Math.min(H - bh - 16, y));
+    b.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+    b.dataset.side = p.bubble;
+  }
+
+  function placeSpot(spot) {
+    const s = $('#tour-spot');
+    s.classList.toggle('none', !spot);
+    if (!spot) return;
+    s.style.transform = `translate(${spot.x}px, ${spot.y}px)`;
+    s.style.width = `${spot.w}px`;
+    s.style.height = `${spot.h}px`;
+  }
+
+  async function tourGo(i, { instant = false } = {}) {
+    const step = TOUR[i];
+    const first = tourAt < 0;
+    tourAt = i;
+    if (step.view) showView(step.view, { animate: false });
+    if (step.at) $(step.at)?.scrollIntoView({ block: 'nearest' });
+    await new Promise(requestAnimationFrame);
+    const p = placeFor(step);
+
+    $$('#tour-dots i').forEach((d, n) => d.classList.toggle('on', n === i));
+    $('#tour-title').textContent = step.title || '';
+    $('#tour-title').hidden = !step.title;
+    $('#tour-text').textContent = step.text;
+    $('#tour-next').textContent = i === TOUR.length - 1 ? 'Terminer' : i === 0 ? 'C’est parti' : 'Suivant';
+    $('#tour-skip').hidden = i === TOUR.length - 1;
+    $('#tour-ghost img').classList.toggle('flip', p.flip);
+
+    const ghost = $('#tour-ghost');
+    const bubble = $('#tour-bubble');
+    const to = p.ghost;
+    placeSpot(p.spot);
+    bubble.classList.remove('show');
+
+    if (first || instant || reduced() || !ghostPos) {
+      // Arrivée : il monte doucement depuis le bas de l'écran
+      flight?.cancel();
+      ghost.style.transform = `translate(${to.x}px, ${to.y}px)`;
+      if (first && !reduced()) {
+        flight = ghost.animate([
+          { transform: `translate(${to.x}px, ${innerHeight + 40}px) rotate(-6deg)`, opacity: 0 },
+          { transform: `translate(${to.x}px, ${to.y - 14}px) rotate(3deg)`, opacity: 1, offset: 0.75 },
+          { transform: `translate(${to.x}px, ${to.y}px) rotate(0deg)`, opacity: 1 },
+        ], { duration: 900, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
+        await flight.finished.catch(() => {});
+      }
+    } else {
+      // Vol : il glisse en arc, penché dans le sens où il va
+      const from = ghostPos;
+      const dx = to.x - from.x, dy = to.y - from.y;
+      const dist = Math.hypot(dx, dy);
+      const lift = Math.min(90, 24 + dist * 0.18);
+      const tilt = Math.max(-14, Math.min(14, dx * 0.03));
+      const mid = (t, a, b) => a + (b - a) * t;
+      flight?.cancel();
+      flight = ghost.animate([
+        { transform: `translate(${from.x}px, ${from.y}px) rotate(0deg)` },
+        { transform: `translate(${mid(0.25, from.x, to.x)}px, ${mid(0.25, from.y, to.y) - lift * 0.75}px) rotate(${tilt}deg)`, offset: 0.25 },
+        { transform: `translate(${mid(0.6, from.x, to.x)}px, ${mid(0.6, from.y, to.y) - lift}px) rotate(${tilt}deg)`, offset: 0.6 },
+        { transform: `translate(${to.x}px, ${to.y - 6}px) rotate(${-tilt * 0.3}deg)`, offset: 0.9 },
+        { transform: `translate(${to.x}px, ${to.y}px) rotate(0deg)` },
+      ], { duration: Math.max(700, Math.min(1400, dist * 1.1)), easing: 'cubic-bezier(0.45, 0, 0.25, 1)' });
+      ghost.style.transform = `translate(${to.x}px, ${to.y}px)`;
+      await flight.finished.catch(() => {});
+    }
+    if (tourAt !== i) return;
+    ghostPos = to;
+    placeBubble(p);
+    bubble.classList.add('show');
+    $('#tour-next').focus({ preventScroll: true });
+  }
+
+  $('#tour-next').addEventListener('click', () => (tourAt >= TOUR.length - 1 ? endTour() : tourGo(tourAt + 1)));
+  $('#tour-skip').addEventListener('click', endTour);
+  document.addEventListener('keydown', (e) => {
+    if (!touring()) return;
+    if (e.key === 'Escape') endTour();
+    if (e.key === 'ArrowRight' && tourAt < TOUR.length - 1) tourGo(tourAt + 1);
+    if (e.key === 'ArrowLeft' && tourAt > 0) tourGo(tourAt - 1);
+  });
+  window.addEventListener('resize', () => touring() && tourGo(tourAt, { instant: true }));
+  $('#help-tour').addEventListener('click', startTour);
+  window.__startTour = startTour; // pour les tests
+
+  startAccount();
 
   /* ---------- Panneau admin ---------- */
 

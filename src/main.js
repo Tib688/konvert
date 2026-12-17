@@ -2,6 +2,10 @@ const { app, BrowserWindow, ipcMain, dialog, shell, clipboard, protocol, net, No
 const { isNewer } = require('./version');
 const { readBadge } = require('./badge');
 const admin = require('./admin');
+const account = require('./account');
+
+// L'app est en français : dates et menus natifs aussi (jj/mm/aaaa dans le choix de la date de naissance)
+app.commandLine.appendSwitch('lang', 'fr');
 const crypto = require('crypto');
 const { pathToFileURL } = require('url');
 const path = require('path');
@@ -841,11 +845,73 @@ ipcMain.handle('admin:forget', only(['owner'], (_e, id) => {
 }));
 ipcMain.handle('clipboard:write', (_e, text) => clipboard.writeText(String(text).slice(0, 2000)));
 
-ipcMain.handle('profile:save', (_e, p) => {
+/* ---------- Compte ---------- */
+
+account.init(app.getPath('userData'));
+const avatarData = (f) => {
+  try { return f && fs.existsSync(f) ? `data:image/jpeg;base64,${fs.readFileSync(f).toString('base64')}` : ''; } catch { return ''; }
+};
+// Le profil du compte devient le profil de l'app sur cet appareil
+function applyAccountProfile(p) {
+  if (!p) return;
+  settings.profileName = p.name || p.pseudo || '';
+  settings.profileHandle = p.pseudo || '';
+  settings.profileBio = p.bio || '';
+  const sig = crypto.createHash('sha1').update(p.avatar || '').digest('hex');
+  if (sig !== settings.profileAvatarSig) {
+    if (settings.profileAvatar) fs.rm(settings.profileAvatar, { force: true }, () => {});
+    const m = /^data:image\/\w+;base64,(.+)$/.exec(p.avatar || '');
+    settings.profileAvatar = m ? writeAvatar(Buffer.from(m[1], 'base64')) : '';
+    settings.profileAvatarSig = sig;
+  }
+  saveSettings();
+}
+const accountView = () => ({ ...account.status(), profile: profileView() });
+ipcMain.handle('account:status', () => accountView());
+ipcMain.handle('account:refresh', attempt(async () => {
+  const s = await account.refresh();
+  if (s.user && settings.accountDirty) {
+    // Profil changé sans Internet : on l'envoie maintenant
+    await account.saveProfile({ pseudo: settings.profileHandle, name: settings.profileName, bio: settings.profileBio, avatar: avatarData(settings.profileAvatar) })
+      .then(() => { settings.accountDirty = false; saveSettings(); }).catch(() => {});
+  } else if (s.user) applyAccountProfile(s.user);
+  return accountView();
+}));
+ipcMain.handle('account:signUp', attempt(async (_e, form) => {
+  const s = await account.signUp({ ...form, name: settings.profileName });
+  applyAccountProfile(s.user);
+  return accountView();
+}));
+ipcMain.handle('account:signIn', attempt(async (_e, form) => {
+  const s = await account.signIn(form);
+  applyAccountProfile(s.user);
+  return accountView();
+}));
+ipcMain.handle('account:signOut', () => {
+  account.signOut();
+  return accountView();
+});
+ipcMain.handle('account:reset', attempt((_e, email) => account.resetPassword(email)));
+ipcMain.handle('account:pseudo', attempt((_e, pseudo) => account.checkPseudoFree(pseudo)));
+
+ipcMain.handle('profile:save', async (_e, p) => {
   const before = JSON.stringify([settings.profileName, settings.profileHandle, settings.profileBio, settings.profileAvatar]);
   const clip = (v, n) => String(v || '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, n);
+  const handle = clip(p.handle, 24).toLowerCase().replace(/[^a-z0-9._]/g, '');
+  // Connecté : le compte passe d'abord (le pseudo doit être libre), sans Internet on l'enverra plus tard
+  if (account.status().user) {
+    const avatar = p.avatar === null ? '' : typeof p.avatar === 'string' && pendingAvatars.has(p.avatar) ? avatarData(p.avatar) : undefined;
+    try {
+      const s = await account.saveProfile({ pseudo: handle, name: clip(p.name, 30), bio: clip(p.bio, 80), avatar });
+      settings.profileAvatarSig = crypto.createHash('sha1').update(s.user.avatar || '').digest('hex');
+      settings.accountDirty = false;
+    } catch (e) {
+      if (e.code !== 'OFFLINE') return { ...profileView(), error: e.message };
+      settings.accountDirty = true;
+    }
+  }
   settings.profileName = clip(p.name, 30);
-  settings.profileHandle = clip(p.handle, 24).toLowerCase().replace(/[^a-z0-9._]/g, '');
+  settings.profileHandle = handle;
   settings.profileBio = clip(p.bio, 80);
   if (p.avatar === null && settings.profileAvatar) {
     fs.rm(settings.profileAvatar, { force: true }, () => {});

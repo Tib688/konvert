@@ -418,6 +418,10 @@ const SCENES = {
   peek: { size: [220, 180], cam: [[0, 0.62, 6.4], [0, 0.48, 0], 19], setup() {
     ghost(stage, { pos: [0, -0.02, 0], rot: [0.06, -0.18, -0.04], left: 40, right: 150, mood: 'open', look: [-0.03, 0.01] });
   } },
+  // Il vole d'un endroit à l'autre pour le tutoriel : le corps entier, un bras qui montre
+  fly: { size: [220, 240], cam: [[0, 0.25, 7.4], [0, 0.02, 0], 21], setup() {
+    ghost(stage, { pos: [0, 0, 0], rot: [0.08, -0.22, -0.1], left: 50, right: 135, mood: 'open', look: [-0.02, 0.01] });
+  } },
   // Bannière du profil : il flotte au milieu de ses fichiers
   cover: { size: [1640, 440], bg: '#2b2170', cam: [[0, 0.2, 9], [0, 0.2, 0], 15], setup() {
     ghost(stage, { pos: [0.55, -0.06, 0.2], rot: [0, -0.08, -0.06], left: 125, right: 140, mood: 'open' });

@@ -4,6 +4,13 @@ const { contextBridge, ipcRenderer, webUtils } = require('electron');
 contextBridge.exposeInMainWorld('konvert', {
   platform: process.platform,
   appVersion: () => ipcRenderer.invoke('app:version'),
+  accountStatus: () => ipcRenderer.invoke('account:status'),
+  accountRefresh: () => ipcRenderer.invoke('account:refresh'),
+  accountSignUp: (form) => ipcRenderer.invoke('account:signUp', form),
+  accountSignIn: (form) => ipcRenderer.invoke('account:signIn', form),
+  accountSignOut: () => ipcRenderer.invoke('account:signOut'),
+  accountReset: (email) => ipcRenderer.invoke('account:reset', email),
+  accountPseudo: (pseudo) => ipcRenderer.invoke('account:pseudo', pseudo),
   getSettings: () => ipcRenderer.invoke('settings:get'),
   setSettings: (patch) => ipcRenderer.invoke('settings:set', patch),
   chooseFolder: () => ipcRenderer.invoke('dialog:folder'),

@@ -462,6 +462,10 @@
         </div>
 
         <div class="help-foot panel-card">
+          <div class="row-text"><b>Revoir la visite</b><span>Konverto te remontre l’app en quelques secondes.</span></div>
+          <button class="btn ghost sm" id="help-tour" type="button">Lancer la visite</button>
+        </div>
+        <div class="help-foot panel-card">
           <div class="row-text"><b>Toujours bloqué ?</b><span>« Réparer » règle la plupart des soucis de téléchargement.</span></div>
           <button class="btn ghost sm help-go" data-go="settings" data-focus="#update-ytdlp" type="button">Aller à Réparer</button>
         </div>
@@ -471,6 +475,16 @@
         <header class="view-head">
           <h1>Réglages</h1>
         </header>
+
+        <div class="set-account" id="set-account" hidden>
+        <h2 class="section-title">Compte</h2>
+        <div class="panel-card rows">
+          <div class="row">
+            <div class="row-text"><b id="acc-email"></b><span id="acc-hint"></span></div>
+            <div class="row-actions"><button class="btn ghost sm" id="acc-out" type="button">Se déconnecter</button></div>
+          </div>
+        </div>
+        </div>
 
         <div class="set-cols">
         <div class="set-files">
@@ -623,6 +637,102 @@
           <button class="btn ghost sm" id="preview-open" type="button"><svg class="ic"><use href="#i-play"/></svg>Ouvrir</button>
           <button class="icon-btn" id="preview-close" type="button" title="Fermer"><svg class="ic"><use href="#i-x"/></svg></button>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Compte : créer ou se connecter (une seule fois par appareil) -->
+  <div class="auth" id="auth" hidden>
+    <div class="auth-card">
+      <div class="auth-brand">
+        <svg class="brand-mark" viewBox="0 0 512 512" aria-hidden="true">
+          <path d="M126.1 181 A150 150 0 0 1 385.9 181M385.9 331 A150 150 0 0 1 126.1 331" fill="none" stroke="currentColor" stroke-width="40"/>
+          <path d="M411.9 226 417.1 163 354.7 199zM100.1 286 94.9 349 157.3 313zM226 192v128l104-64z" fill="currentColor"/>
+        </svg>
+        <span>Konvert</span>
+      </div>
+
+      <section class="auth-step" data-step="welcome">
+        <div class="auth-hero"><img class="auth-ghost" src="img/fly.webp" alt="" /></div>
+        <h1>Bienvenue sur Konvert</h1>
+        <p class="auth-sub">Crée ton compte ou connecte-toi. Tu ne le feras qu’une fois sur cet ordinateur, même après les mises à jour.</p>
+        <div class="auth-actions">
+          <button class="btn primary wide" data-to="signup" type="button">Créer un compte</button>
+          <button class="btn ghost wide" data-to="signin" type="button">Se connecter</button>
+        </div>
+      </section>
+
+      <form class="auth-step" data-step="signup" novalidate hidden>
+        <button class="auth-back" data-to="welcome" type="button"><svg class="ic sm"><use href="#i-chevron"/></svg>Retour</button>
+        <h1>Créer un compte</h1>
+        <p class="auth-sub">Étape 1 sur 2</p>
+        <label class="edit-field"><span>Mail</span><input id="su-email" type="email" autocomplete="email" spellcheck="false" placeholder="toi@exemple.com" /></label>
+        <label class="edit-field"><span>Mot de passe</span>
+          <div class="pw-input"><input id="su-pass" type="password" autocomplete="new-password" placeholder="8 caractères ou plus" /><button class="pw-eye" type="button" aria-label="Afficher le mot de passe" title="Afficher"><svg class="ic sm"><use href="#i-eye"/></svg></button></div>
+          <div class="pw-meter" id="su-meter" data-level="0"><i></i><i></i><i></i></div>
+          <small id="su-pass-hint">Au moins 8 caractères</small>
+        </label>
+        <label class="edit-field"><span>Date de naissance</span><input id="su-birth" type="date" min="1900-01-01" /></label>
+        <label class="edit-field"><span>Pseudo</span>
+          <div class="handle-input"><em>@</em><input id="su-pseudo" type="text" maxlength="24" spellcheck="false" autocomplete="username" placeholder="pseudo" /></div>
+          <small id="su-pseudo-hint">Lettres, chiffres, points et tirets bas</small>
+        </label>
+        <p class="auth-error" id="su-error" role="alert" hidden></p>
+        <button class="btn primary wide" id="su-submit" type="submit"><span>Continuer</span></button>
+        <p class="auth-switch">Déjà un compte ? <button type="button" data-to="signin">Se connecter</button></p>
+      </form>
+
+      <section class="auth-step" data-step="profile" hidden>
+        <h1>Ton profil</h1>
+        <p class="auth-sub">Étape 2 sur 2 · tu pourras tout changer plus tard</p>
+        <div class="edit-photo">
+          <div class="avatar lg" id="sp-avatar"></div>
+          <div class="edit-photo-actions"><button class="btn ghost sm" id="sp-photo" type="button"><svg class="ic sm"><use href="#i-image"/></svg>Choisir une photo</button></div>
+        </div>
+        <label class="edit-field"><span>Bio <em class="num" id="sp-count">0/80</em></span><textarea id="sp-bio" maxlength="80" rows="2" placeholder="Quelques mots sur toi"></textarea></label>
+        <p class="auth-error" id="sp-error" role="alert" hidden></p>
+        <div class="auth-actions">
+          <button class="btn primary wide" id="sp-done" type="button"><span>Terminer</span></button>
+          <button class="btn ghost wide" id="sp-skip" type="button">Passer</button>
+        </div>
+      </section>
+
+      <form class="auth-step" data-step="signin" novalidate hidden>
+        <button class="auth-back" data-to="welcome" type="button"><svg class="ic sm"><use href="#i-chevron"/></svg>Retour</button>
+        <h1>Se connecter</h1>
+        <p class="auth-sub">Content de te revoir</p>
+        <label class="edit-field"><span>Mail</span><input id="si-email" type="email" autocomplete="email" spellcheck="false" placeholder="toi@exemple.com" /></label>
+        <label class="edit-field"><span>Mot de passe <button class="auth-link" data-to="reset" type="button">Mot de passe oublié ?</button></span>
+          <div class="pw-input"><input id="si-pass" type="password" autocomplete="current-password" /><button class="pw-eye" type="button" aria-label="Afficher le mot de passe" title="Afficher"><svg class="ic sm"><use href="#i-eye"/></svg></button></div>
+        </label>
+        <p class="auth-error" id="si-error" role="alert" hidden></p>
+        <button class="btn primary wide" id="si-submit" type="submit"><span>Se connecter</span></button>
+        <p class="auth-switch">Pas encore de compte ? <button type="button" data-to="signup">Créer un compte</button></p>
+      </form>
+
+      <form class="auth-step" data-step="reset" novalidate hidden>
+        <button class="auth-back" data-to="signin" type="button"><svg class="ic sm"><use href="#i-chevron"/></svg>Retour</button>
+        <h1>Mot de passe oublié</h1>
+        <p class="auth-sub">On t’envoie un lien par mail pour en choisir un nouveau.</p>
+        <label class="edit-field"><span>Mail</span><input id="rs-email" type="email" autocomplete="email" spellcheck="false" placeholder="toi@exemple.com" /></label>
+        <p class="auth-error" id="rs-error" role="alert" hidden></p>
+        <p class="auth-ok" id="rs-ok" role="status" hidden>C’est envoyé. Regarde tes mails (et les spams), puis reviens te connecter.</p>
+        <button class="btn primary wide" id="rs-submit" type="submit"><span>Envoyer le lien</span></button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Visite guidée : Konverto vole d'un endroit à l'autre -->
+  <div class="tour" id="tour" hidden>
+    <div class="tour-spot" id="tour-spot"></div>
+    <div class="tour-ghost" id="tour-ghost"><div class="tour-float"><img src="img/fly.webp" alt="" /></div></div>
+    <div class="tour-bubble" id="tour-bubble" role="dialog" aria-modal="true" aria-labelledby="tour-text">
+      <b class="tour-title" id="tour-title"></b>
+      <p id="tour-text"></p>
+      <div class="tour-foot">
+        <span class="tour-dots" id="tour-dots"></span>
+        <button class="btn ghost xs" id="tour-skip" type="button">Passer</button>
+        <button class="btn primary sm" id="tour-next" type="button">Suivant</button>
       </div>
     </div>
   </div>
