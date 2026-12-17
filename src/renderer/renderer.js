@@ -74,6 +74,8 @@
       loadAccess();
     }
     if (name === 'admin') loadAdmin();
+    if (name === 'fame') renderFame();
+    if (name === 'konverto') openKonverto(); else closeKonverto();
     if (name === 'help') $('#help-q').focus({ preventScroll: true });
   }
 
@@ -796,6 +798,7 @@
       showView('profile');
       return;
     }
+    k.statBump('keeps');
     library = await k.libraryAdd({ file: item.file, title: item.title, thumbnail: /^https:/.test(item.thumbnail || '') ? item.thumbnail : null, sourceUrl: item.source?.url || item.sourceUrl });
     toast('Gardé dans la bibliothèque', 'ok');
     afterLibraryChange();
@@ -955,8 +958,7 @@
     b[1].textContent = st.conversions || 0;
     b[2].textContent = nice.size(st.bytes || 0) || '0 Ko';
     $('.st-top', box).textContent = top ? `Format préféré : .${top[0]}` : '';
-    // Tenues de Konverto débloquées
-    renderOutfits?.(st);
+    fameOnStats(st);
   }
   k.stats().then(renderStats);
   k.onStats(renderStats);
@@ -1013,6 +1015,7 @@
       if (it.exists) (it.kind === 'image' ? Promise.resolve(it.url) : k.thumb(it.file)).then((u) => setImg(u || it.thumbnail));
       $('.lib-thumb', li).addEventListener('click', () => it.exists ? openPreview(it) : toast('Fichier introuvable : il a peut-être été déplacé ou supprimé.', 'err'));
       $('.lib-fav', li).addEventListener('click', async () => {
+        if (!it.fav) k.statBump('favs');
         library = await k.libraryFav(it.id);
         afterLibraryChange();
       });
@@ -1201,7 +1204,6 @@
   async function loadSettings() {
     const s = await k.getSettings();
     settingsCache = s;
-    renderOutfits(myStats);
     $('#out-dir').textContent = s.outputDir;
     $('#set-next').checked = s.convertNextToSource;
     $('#set-cookies').value = s.cookiesBrowser || '';
@@ -1486,54 +1488,6 @@
       if (big || doneCount === 1 || doneCount % 5 === 0) reactKonverto('joy', d.count > 1 ? `${d.count} fichiers d’un coup, bravo !` : CHEERS[doneCount % CHEERS.length]);
     } else if (d.status === 'error') reactKonverto('worried', WORRIES[Math.floor(Math.random() * WORRIES.length)]);
   });
-
-  /* ---------- Tenues de Konverto, débloquées en utilisant Konvert ---------- */
-  const OUTFITS = [
-    { id: '', name: 'Aucune', need: () => true, hint: '' },
-    { id: 'cap', name: 'Casquette', need: (s) => s.downloads >= 10, hint: '10 téléchargements' },
-    { id: 'glasses', name: 'Lunettes', need: (s) => s.conversions >= 10, hint: '10 conversions' },
-    { id: 'bow', name: 'Nœud papillon', need: (s) => s.downloads + s.conversions >= 50, hint: '50 fichiers' },
-    { id: 'crown', name: 'Couronne', need: (s) => s.downloads + s.conversions >= 200 || profile.role === 'owner', hint: '200 fichiers' },
-    { id: 'santa', name: 'Bonnet de Noël', need: () => new Date().getMonth() === 11, hint: 'En décembre' },
-    { id: 'witch', name: 'Chapeau de sorcière', need: () => new Date().getMonth() === 9, hint: 'En octobre' },
-  ];
-  const OUTFIT_SVG = {
-    cap: '<path d="M118 112c2-34 30-52 64-52s62 18 64 52z" fill="#e5484d"/><path d="M170 108h112c6 0 6 10 0 10H170z" fill="#c13a3f"/><circle cx="182" cy="60" r="6" fill="#c13a3f"/>',
-    glasses: '<rect x="116" y="148" width="52" height="38" rx="12" fill="#15161a"/><rect x="176" y="148" width="52" height="38" rx="12" fill="#15161a"/><path d="M166 160h12" stroke="#15161a" stroke-width="6"/><path d="M126 156l14 0" stroke="#fff" stroke-opacity=".35" stroke-width="4" stroke-linecap="round"/>',
-    bow: '<path d="M182 252l-30-16v32zM182 252l30-16v32z" fill="#7c5cff"/><circle cx="182" cy="252" r="8" fill="#5b3fd6"/>',
-    crown: '<path d="M140 104l-6-44 26 22 22-30 22 30 26-22-6 44z" fill="#f5c542" stroke="#d9a520" stroke-width="3" stroke-linejoin="round"/><circle cx="182" cy="90" r="6" fill="#e5484d"/>',
-    santa: '<path d="M124 108c10-40 50-58 92-44 22 8 40 22 56 46l-18 6c-12-14-26-24-40-28z" fill="#e5484d"/><rect x="116" y="100" width="134" height="20" rx="10" fill="#fff"/><circle cx="270" cy="114" r="12" fill="#fff"/>',
-    witch: '<path d="M110 112h144c8 0 8 10 0 10H110c-8 0-8-10 0-10z" fill="#2b2140"/><path d="M140 114c10-30 22-60 60-84-6 26-6 56 20 84z" fill="#3a2d58"/><rect x="146" y="102" width="70" height="10" fill="#7c5cff"/>',
-  };
-  let myStats = { downloads: 0, conversions: 0 };
-  function paintOutfit() {
-    const id = settingsCache?.outfit || '';
-    const o = OUTFITS.find((x) => x.id === id);
-    $('#tip-outfit').innerHTML = o && o.need(myStats) ? OUTFIT_SVG[id] || '' : '';
-  }
-  function renderOutfits(st) {
-    myStats = { downloads: 0, conversions: 0, ...st };
-    const cur = settingsCache?.outfit || '';
-    $('#outfit-list').replaceChildren(...OUTFITS.map((o) => {
-      const ok = o.need(myStats);
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'outfit-btn';
-      b.disabled = !ok;
-      b.setAttribute('aria-pressed', String(o.id === cur));
-      b.title = ok ? o.name : `À débloquer : ${o.hint}`;
-      b.innerHTML = `<svg viewBox="0 0 352 288" aria-hidden="true"><image href="img/peek.webp" width="352" height="288"/>${OUTFIT_SVG[o.id] || ''}</svg><span></span>`;
-      $('span', b).textContent = ok ? o.name : o.hint;
-      b.addEventListener('click', () => {
-        settingsCache = { ...settingsCache, outfit: o.id };
-        k.setSettings({ outfit: o.id });
-        renderOutfits(myStats);
-        toast(o.id ? `Konverto porte : ${o.name.toLowerCase()}` : 'Konverto sans tenue');
-      });
-      return b;
-    }));
-    paintOutfit();
-  }
 
   $('#tip-next').addEventListener('click', () => showTip($('#tip').dataset.view, true));
   $('#tip-close').addEventListener('click', () => {
@@ -2295,5 +2249,382 @@
     if (b.startup.error) toast('La sauvegarde automatique n’a pas pu se faire', 'err');
     else if (b.startup.updated) toast(`Konvert ${b.startup.version} est installé. Tes données sont sauvegardées`, 'ok');
   });
+
+  /* ---------- Hall of Fame et Konverto ---------- */
+  var W = window.KWardrobe;
+  var fameStats = {};
+  var fame = W.evaluate({}, {});
+  var fameEarned = null; // { id: date }
+  var kvLook = { body: 'white', accent: 'orange' };
+  var kvViewer = null;
+  var kvSlot = 'head';
+  var kvNew = [];
+  const kvOwned = () => W.owned(fame.done, settingsCache.seasonal || []);
+  const rarityChip = (r) => `<span class="rarity r-${r}">${W.RARITY[r].name}</span>`;
+  const whenK3D = () => new Promise((res) => (window.Konverto3D ? res(window.Konverto3D) : window.addEventListener('konverto3d-ready', () => res(window.Konverto3D), { once: true })));
+
+  function fameOnStats(st) {
+    fameStats = st || {};
+    if (!fameEarned) return; // réglages pas encore chargés
+    const r = W.evaluate(fameStats, fameEarned);
+    const first = fame.done.length === 0 && r.fresh.length > 2 && !settingsCache.trophiesSeen;
+    fame = r;
+    if (r.fresh.length) {
+      const now = Date.now();
+      r.fresh.forEach((t) => (fameEarned[t.id] = now));
+      const items = r.fresh.map((t) => t.reward).filter((id) => W.ITEMS[id]);
+      kvNew = [...new Set([...kvNew, ...items])];
+      // Les habits de saison gagnés restent gagnés
+      const seasonal = [...new Set([...(settingsCache.seasonal || []), ...Object.keys(W.ITEMS).filter((id) => W.ITEMS[id].season === new Date().getMonth())])];
+      settingsCache = { ...settingsCache, trophies: fameEarned, kvNew, seasonal, trophiesSeen: true };
+      k.setSettings({ trophies: fameEarned, kvNew, seasonal, trophiesSeen: true });
+      if (first) toast(`${r.fresh.length} succès débloqués grâce à ce que tu as déjà fait !`, 'ok');
+      else r.fresh.forEach((t, i) => setTimeout(() => celebrate(t), i * 1800));
+    }
+    updateFameBadges();
+    if (currentView === 'fame') renderFame();
+    if (currentView === 'konverto') renderWardrobe();
+    publishLookSoon();
+  }
+  function updateFameBadges() {
+    $('#kv-new').hidden = !kvNew.length;
+    $('#p-kv-sub') && ($('#p-kv-sub').textContent = `Niveau ${fame.level.level} · ${fame.done.length} succès`);
+  }
+
+  // Petite fête quand un succès tombe
+  function celebrate(t) {
+    const el = document.createElement('div');
+    el.className = `trophy-pop r-${t.rarity}`;
+    const reward = W.ITEMS[t.reward]?.name || 'Couleur Or';
+    el.innerHTML = `<span class="tp-cup">${icon('trophy')}</span><div><em>Succès débloqué</em><b></b><span></span></div>`;
+    $('b', el).textContent = t.name;
+    $('span:last-child', el).innerHTML = `${rarityChip(t.rarity)} `;
+    $('span:last-child', el).append(`Récompense : ${reward}`);
+    el.addEventListener('click', () => { showView('konverto'); el.remove(); });
+    $$('.trophy-pop').forEach((p) => p.remove());
+    document.body.append(el);
+    setTimeout(() => { el.classList.add('leaving'); setTimeout(() => el.remove(), 250); }, 5200);
+    kvViewer?.react('joy');
+  }
+
+  /* --- Page Hall of Fame --- */
+  let fameFilter = 'all';
+  $$('.fame-filters .chip-tab').forEach((b) => b.addEventListener('click', () => {
+    fameFilter = b.dataset.ff;
+    $$('.fame-filters .chip-tab').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+    renderFame();
+  }));
+  function renderFame() {
+    const lv = fame.level;
+    $('#fame-lv').textContent = lv.level;
+    $('#fame-ring').style.setProperty('--p', `${Math.round(lv.pct * 100)}%`);
+    $('#fame-xp').textContent = `${lv.xp} XP`;
+    $('#fame-xpbar').style.transform = `scaleX(${lv.pct})`;
+    $('#fame-next').textContent = lv.next ? `Encore ${lv.next - lv.xp} XP pour le niveau ${lv.level + 1}` : 'Niveau maximum, bravo !';
+    $('#fame-rarities').replaceChildren(...Object.keys(W.RARITY).map((r) => {
+      const all = W.TROPHIES.filter((t) => t.rarity === r);
+      const got = all.filter((t) => fame.done.includes(t.id)).length;
+      const d = document.createElement('div');
+      d.className = `fame-rar r-${r}`;
+      d.innerHTML = `<span class="rarity r-${r}">${W.RARITY[r].name}</span><b class="num">${got} / ${all.length}</b><em>+${W.RARITY[r].xp} XP chacun</em>`;
+      return d;
+    }), Object.assign(document.createElement('div'), { className: 'fame-rar total', innerHTML: `<span>Succès</span><b class="num">${fame.done.length} / ${W.TROPHIES.length}</b><em>réussis</em>` }));
+    const list = W.TROPHIES.filter((t) => fameFilter === 'all' || (fameFilter === 'done') === fame.done.includes(t.id))
+      .sort((a, b) => (fameFilter === 'all' ? 0 : 0) || (fame.done.includes(b.id) - fame.done.includes(a.id)) * (fameFilter === 'all' ? 0 : 1));
+    $('#fame-grid').replaceChildren(...list.map((t, i) => {
+      const ok = fame.done.includes(t.id);
+      const val = Math.min(t.goal, t.value(fameStats, fame.done));
+      const li = document.createElement('li');
+      li.className = `trophy r-${t.rarity}${ok ? ' done' : ''}`;
+      li.style.setProperty('--i', Math.min(i, 12));
+      const item = W.ITEMS[t.reward];
+      li.innerHTML = `<div class="trophy-ic">${icon(ok ? t.icon : 'lock')}</div>
+        <div class="trophy-body"><div class="trophy-top"><b></b>${rarityChip(t.rarity)}</div><p></p>
+        <div class="trophy-prog"><div class="xp-bar sm"><i></i></div><span class="num"></span></div>
+        <button class="trophy-reward" type="button">${icon('ghost', 'ic sm')}<span></span></button></div>`;
+      $('b', li).textContent = t.name;
+      $('p', li).textContent = t.desc;
+      $('.trophy-prog i', li).style.transform = `scaleX(${val / t.goal})`;
+      $('.trophy-prog span', li).textContent = ok ? `Réussi le ${new Date(fameEarned[t.id] || Date.now()).toLocaleDateString('fr-FR')}` : `${val} / ${t.goal}`;
+      $('.trophy-reward span', li).textContent = item ? item.name : 'Konverto en or';
+      $('.trophy-reward', li).addEventListener('click', () => {
+        if (item) kvSlot = item.slot; else kvSlot = 'colors';
+        showView('konverto');
+      });
+      return li;
+    }));
+  }
+
+  /* --- Page Konverto --- */
+  const PRAISE = ['Oh, c’est joli ça !', 'Trop classe !', 'Je me sens tout beau.', 'J’adore !', 'Ça me va bien, non ?', 'Wouah, quel style !'];
+  const PRAISE_R = { epic: ['Épique ! Je suis un héros !', 'Regarde-moi ça, c’est épique !'], mythic: ['Waouh… je brille !', 'Mythique ! Personne n’a ça !'] };
+  const TICKLE = ['Hihi, ça chatouille !', 'Hé ! Arrête, hihi !', 'Encore !', 'Coucou toi !'];
+  let bubbleTimer = 0;
+  function say(text) {
+    const b = $('#kv-bubble');
+    b.textContent = text;
+    b.hidden = false;
+    b.classList.remove('pop');
+    void b.offsetWidth;
+    b.classList.add('pop');
+    kvViewer?.react('talk');
+    clearTimeout(bubbleTimer);
+    bubbleTimer = setTimeout(() => (b.hidden = true), 2600);
+  }
+  function cleanLook(l) {
+    const owned = kvOwned();
+    const out = { body: 'white', accent: 'orange' };
+    W.SLOTS.forEach((s) => { if (l[s.id] && owned.has(l[s.id]) && W.ITEMS[l[s.id]].slot === s.id) out[s.id] = l[s.id]; });
+    const lv = fame.level.level;
+    const b = W.BODY.find((c) => c.id === l.body);
+    if (b && (b.trophy ? fame.done.includes(b.trophy) : lv >= b.level)) out.body = b.id;
+    const a = W.ACCENT.find((c) => c.id === l.accent);
+    if (a && lv >= a.level) out.accent = a.id;
+    return out;
+  }
+  async function openKonverto() {
+    kvLook = cleanLook(settingsCache.konvertoLook || {});
+    $('#kv-owner').textContent = profile.handle ? `Konverto de @${profile.handle}` : 'Mon Konverto';
+    $('#kv-lv').textContent = `Niv. ${fame.level.level}`;
+    renderWardrobe();
+    const K = await whenK3D();
+    if (currentView !== 'konverto' || kvViewer) return;
+    kvViewer = K.createKonverto($('#kv-canvas'), { look: kvLook });
+    $('#kv-canvas').onpointerdown = (e) => { tickleX = e.clientX; tickleY = e.clientY; };
+    $('#kv-canvas').onpointerup = onTickle;
+    setTimeout(() => say(kvNew.length ? 'J’ai de nouveaux habits ! On essaie ?' : 'Coucou ! On s’habille ?'), 500);
+  }
+  let tickleAt = 0, tickleX = 0, tickleY = 0;
+  function onTickle(e) {
+    // Un clic sans glisser chatouille (le module le fait sautiller, ici il parle)
+    if (Math.hypot(e.clientX - tickleX, e.clientY - tickleY) > 6 || Date.now() - tickleAt < 700) return;
+    tickleAt = Date.now();
+    say(TICKLE[Math.floor(Math.random() * TICKLE.length)]);
+  }
+  function closeKonverto() {
+    if (!kvViewer) return;
+    saveSnapshot();
+    kvViewer.dispose();
+    kvViewer = null;
+  }
+  function saveSnapshot() {
+    if (!kvViewer) return;
+    const url = kvViewer.snapshot(320);
+    $('#p-kv-img').src = url;
+  }
+  $('#kv-left').addEventListener('click', () => kvViewer?.turn(-0.12));
+  $('#kv-right').addEventListener('click', () => kvViewer?.turn(0.12));
+
+  function renderWardrobe() {
+    const owned = kvOwned();
+    const total = Object.keys(W.ITEMS).length;
+    $('#kv-count').textContent = `${[...owned].length} / ${total} habits`;
+    $('#kv-lv').textContent = `Niv. ${fame.level.level}`;
+    const tabs = [...W.SLOTS, { id: 'colors', name: 'Couleurs' }];
+    $('#kv-slots').replaceChildren(...tabs.map((s) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'kv-slot';
+      b.setAttribute('aria-pressed', String(s.id === kvSlot));
+      b.textContent = s.name;
+      const fresh = kvNew.some((id) => W.ITEMS[id]?.slot === s.id);
+      if (fresh) b.insertAdjacentHTML('beforeend', '<span class="nav-dot"></span>');
+      b.addEventListener('click', () => { kvSlot = s.id; renderWardrobe(); });
+      return b;
+    }));
+    const box = $('#kv-items');
+    if (kvSlot === 'colors') return renderColors(box);
+    const items = Object.entries(W.ITEMS).filter(([, it]) => it.slot === kvSlot)
+      .sort(([a, x], [b, y]) => owned.has(b) - owned.has(a) || Object.keys(W.RARITY).indexOf(x.rarity) - Object.keys(W.RARITY).indexOf(y.rarity));
+    const none = document.createElement('button');
+    none.type = 'button';
+    none.className = 'kv-item none';
+    none.setAttribute('aria-pressed', String(!kvLook[kvSlot]));
+    none.innerHTML = `<div class="kv-thumb">${icon('x', 'ic lg')}</div><b>Rien</b><span>Retirer</span>`;
+    none.addEventListener('click', () => wear(kvSlot, null));
+    box.replaceChildren(none, ...items.map(([id, it]) => {
+      const has = owned.has(id);
+      const t = W.trophyFor(id);
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = `kv-item r-${it.rarity}${has ? '' : ' locked'}`;
+      b.setAttribute('aria-pressed', String(kvLook[kvSlot] === id));
+      b.innerHTML = `<div class="kv-thumb"><img alt="" /></div><b></b>${has ? rarityChip(it.rarity) : `<span class="kv-lock">${icon('lock', 'ic sm')}<em></em></span>`}${kvNew.includes(id) ? '<span class="kv-new">Nouveau</span>' : ''}`;
+      $('b', b).textContent = it.name;
+      if (!has) $('em', b).textContent = it.season !== undefined ? (it.season === 11 ? 'En décembre' : 'En octobre') : `« ${t?.name} »`;
+      whenK3D().then((K) => { $('img', b).src = K.itemThumb(id, it.slot, kvLook.accent); });
+      b.addEventListener('click', () => {
+        if (!has) {
+          kvViewer?.react('sad');
+          say(it.season !== undefined ? 'Celui-là, il arrive plus tard dans l’année !' : `Il faut d’abord réussir « ${t?.name} » !`);
+          return;
+        }
+        wear(kvSlot, kvLook[kvSlot] === id ? null : id);
+      });
+      return b;
+    }));
+    // Les nouveautés de cette case ont été vues
+    const seen = kvNew.filter((id) => W.ITEMS[id]?.slot === kvSlot);
+    if (seen.length) {
+      kvNew = kvNew.filter((id) => !seen.includes(id));
+      k.setSettings({ kvNew });
+      updateFameBadges();
+    }
+  }
+  function renderColors(box) {
+    const lv = fame.level.level;
+    const sw = (list, key, palette) => {
+      const row = document.createElement('div');
+      row.className = 'kv-colors';
+      row.innerHTML = `<h3>${key === 'body' ? 'Couleur du corps' : 'Antenne et oreilles'}</h3><div class="kv-swatches"></div>`;
+      $('.kv-swatches', row).append(...list.map((c) => {
+        const ok = c.trophy ? fame.done.includes(c.trophy) : lv >= c.level;
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = `kv-swatch${ok ? '' : ' locked'}`;
+        b.setAttribute('aria-pressed', String(kvLook[key] === c.id));
+        b.title = ok ? c.name : c.trophy ? 'Succès « Hall of Fame »' : `Niveau ${c.level}`;
+        b.style.setProperty('--sw', `#${palette[c.id].toString(16).padStart(6, '0')}`);
+        b.innerHTML = `<i></i><span></span>`;
+        $('span', b).textContent = ok ? c.name : c.trophy ? 'Tous les succès' : `Niv. ${c.level}`;
+        b.addEventListener('click', () => {
+          if (!ok) { kvViewer?.react('sad'); say(c.trophy ? 'Celle-là, il faut tous les succès !' : `Monte au niveau ${c.level} pour celle-là !`); return; }
+          wear(key, c.id);
+        });
+        return b;
+      }));
+      return row;
+    };
+    whenK3D().then((K) => box.replaceChildren(sw(W.BODY, 'body', K.BODY_COLORS), sw(W.ACCENT, 'accent', K.ACCENT_COLORS)));
+  }
+  function wear(slot, id) {
+    const before = kvLook[slot] || null;
+    if (before === id) return;
+    kvLook = { ...kvLook };
+    if (id) kvLook[slot] = id; else delete kvLook[slot];
+    settingsCache = { ...settingsCache, konvertoLook: kvLook };
+    k.setSettings({ konvertoLook: kvLook });
+    kvViewer?.setLook(kvLook, { celebrate: !!id });
+    if (id) {
+      const r = W.ITEMS[id]?.rarity;
+      const pool = PRAISE_R[r] || PRAISE;
+      say(pool[Math.floor(Math.random() * pool.length)]);
+      k.statBump('outfits');
+    } else say('Hop, au naturel !');
+    renderWardrobe();
+    publishLookSoon();
+  }
+
+  /* --- Partager --- */
+  async function shareCard() {
+    const K = await whenK3D();
+    const shot = kvViewer ? kvViewer.snapshot(900) : K.renderLook(kvLook, 900);
+    const img = await new Promise((res) => { const i = new Image(); i.onload = () => res(i); i.src = shot; });
+    const c = document.createElement('canvas');
+    c.width = 1080;
+    c.height = 1350;
+    const g = c.getContext('2d');
+    const bg = g.createLinearGradient(0, 0, 1080, 1350);
+    bg.addColorStop(0, '#1c1f2e');
+    bg.addColorStop(1, '#0d0e14');
+    g.fillStyle = bg;
+    g.fillRect(0, 0, 1080, 1350);
+    const spot = g.createRadialGradient(540, 620, 40, 540, 620, 520);
+    spot.addColorStop(0, 'rgba(164,140,255,0.35)');
+    spot.addColorStop(1, 'rgba(164,140,255,0)');
+    g.fillStyle = spot;
+    g.fillRect(0, 0, 1080, 1350);
+    g.drawImage(img, 90, 150, 900, 900);
+    g.textAlign = 'center';
+    g.fillStyle = '#ffffff';
+    g.font = '700 64px system-ui, -apple-system, Segoe UI, sans-serif';
+    g.fillText(profile.handle ? `Le Konverto de @${profile.handle}` : 'Mon Konverto', 540, 1140);
+    g.fillStyle = 'rgba(255,255,255,0.65)';
+    g.font = '500 38px system-ui, -apple-system, Segoe UI, sans-serif';
+    g.fillText(`Niveau ${fame.level.level} · ${fame.done.length} succès · ${[...kvOwned()].length} habits`, 540, 1200);
+    g.fillStyle = 'rgba(255,255,255,0.4)';
+    g.font = '600 30px system-ui, -apple-system, Segoe UI, sans-serif';
+    g.fillText('Konvert · gratuit, sans pub', 540, 1290);
+    return c.toDataURL('image/png');
+  }
+  let shareUrl = '';
+  $('#kv-share').addEventListener('click', async () => {
+    shareUrl = await shareCard();
+    $('#kvs-img').src = shareUrl;
+    $('#kvs-note').textContent = profile.handle ? 'Les autres peuvent aussi le voir depuis leur profil, en cherchant ton pseudo.' : 'Crée un compte pour que les autres puissent le voir depuis leur profil.';
+    const m = $('#kv-share-modal');
+    m.hidden = false;
+    m.classList.remove('leaving');
+    kvViewer?.react('joy');
+    say('Montre-moi à tout le monde !');
+    publishLookSoon(0);
+  });
+  const closeModal = (id) => {
+    const m = $(id);
+    if (m.hidden) return;
+    m.classList.add('leaving');
+    setTimeout(() => { m.hidden = true; m.classList.remove('leaving'); }, 150);
+  };
+  $('#kvs-close').addEventListener('click', () => closeModal('#kv-share-modal'));
+  $('#kvs-copy').addEventListener('click', async () => {
+    try {
+      const blob = await (await fetch(shareUrl)).blob();
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+      toast('Image copiée : colle-la où tu veux', 'ok');
+      k.statBump('shares');
+    } catch {
+      toast('Impossible de copier l’image. Utilise « Enregistrer ».', 'err');
+    }
+  });
+  $('#kvs-save').addEventListener('click', async () => {
+    const r = await k.konvertoSave(shareUrl);
+    if (r.error) return toast(r.error, 'err');
+    if (r.path) { toast('Image enregistrée', 'ok'); k.statBump('shares'); }
+  });
+
+  // Ton Konverto, visible des autres (si tu as un compte)
+  let publishTimer = 0;
+  function publishLookSoon(delay = 4000) {
+    clearTimeout(publishTimer);
+    if (!profile.handle) return;
+    publishTimer = setTimeout(() => k.konvertoPublish({ look: kvLook, level: fame.level.level, trophies: fame.done.length }), delay);
+  }
+
+  /* --- Le Konverto des autres --- */
+  let otherViewer = null;
+  $('#kv-find').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const q = $('#kv-find-q').value.trim();
+    if (!q) return;
+    const r = await k.konvertoLookup(q);
+    if (r.error) return toast(r.error, 'err');
+    $('#kvv-kicker').textContent = `Niveau ${r.level} · ${r.trophies} succès`;
+    $('#kvv-title').textContent = `Le Konverto de @${r.pseudo}`;
+    const m = $('#kv-view-modal');
+    m.hidden = false;
+    m.classList.remove('leaving');
+    const K = await whenK3D();
+    otherViewer?.dispose();
+    otherViewer = K.createKonverto($('#kvv-canvas'), { look: r.look });
+    setTimeout(() => otherViewer?.react('joy'), 300);
+  });
+  $('#kvv-close').addEventListener('click', () => {
+    closeModal('#kv-view-modal');
+    setTimeout(() => { otherViewer?.dispose(); otherViewer = null; }, 160);
+  });
+
+  // Démarrage : réglages puis statistiques
+  (async () => {
+    const s = await k.getSettings();
+    settingsCache = { ...s, ...settingsCache };
+    fameEarned = { ...(s.trophies || {}) };
+    kvNew = s.kvNew || [];
+    fame = W.evaluate({}, fameEarned);
+    kvLook = s.konvertoLook || kvLook;
+    fameOnStats(await k.stats());
+    const K = await whenK3D();
+    if (!$('#p-kv-img').src) $('#p-kv-img').src = K.renderLook(cleanLook(kvLook), 320);
+  })();
+
   urlInput.focus();
 })();

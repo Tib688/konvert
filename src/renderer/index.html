@@ -20,6 +20,14 @@
     <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 4.5l2.3 4.7 5.2.8-3.8 3.7.9 5.2-4.6-2.4-4.6 2.4.9-5.2-3.8-3.7 5.2-.8z"/></symbol>
     <symbol id="i-flag" viewBox="0 0 24 24"><path d="M6 20V5m0 0h10l-2 3.5 2 3.5H6"/></symbol>
     <symbol id="i-pip" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="2.5"/><rect x="12" y="12" width="6" height="4.5" rx="1"/></symbol>
+    <symbol id="i-trophy" viewBox="0 0 24 24"><path d="M8 4.5h8v5a4 4 0 0 1-8 0z"/><path d="M8 6.5H5.5a2.5 2.5 0 0 0 2.6 3.4M16 6.5h2.5a2.5 2.5 0 0 1-2.6 3.4M12 13.5v3.5M8.5 19.5h7M9.5 17h5v2.5h-5z"/></symbol>
+    <symbol id="i-ghost" viewBox="0 0 24 24"><path d="M5.5 19.5V11a6.5 6.5 0 0 1 13 0v8.5l-2.2-1.6-2.1 1.6-2.2-1.6-2.2 1.6-2.1-1.6z"/><path d="M12 4.5V2.8"/><circle cx="9.6" cy="11" r=".6"/><circle cx="14.4" cy="11" r=".6"/><path d="M10.4 14a2.2 2.2 0 0 0 3.2 0"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 2"/></symbol>
+    <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 15V4m0 0L8 8m4-4 4 4"/><path d="M6 12v6.5A1.5 1.5 0 0 0 7.5 20h9a1.5 1.5 0 0 0 1.5-1.5V12"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5.5" y="10.5" width="13" height="9.5" rx="2"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></symbol>
+    <symbol id="i-turn-l" viewBox="0 0 24 24"><path d="M5 12a7 7 0 1 0 2.1-5M5 4v4h4"/></symbol>
+    <symbol id="i-turn-r" viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2.1-5M19 4v4h-4"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="11" height="11" rx="2"/><path d="M15.5 8.5V6a1.5 1.5 0 0 0-1.5-1.5H6A1.5 1.5 0 0 0 4.5 6v8A1.5 1.5 0 0 0 6 15.5h2.5"/></symbol>
     <symbol id="i-x" viewBox="0 0 24 24"><path d="M6.5 6.5l11 11m0-11-11 11"/></symbol>
     <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
     <symbol id="i-retry" viewBox="0 0 24 24"><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3M4.5 4.5v4h4"/></symbol>
@@ -72,6 +80,13 @@
         </button>
         <button class="nav-item go" data-view="help" data-c="help" title="Aide">
           <span class="nav-ic"><svg class="ic"><use href="#i-help"/></svg></span><span>Aide</span>
+        </button>
+        <span class="nav-sep" aria-hidden="true"></span>
+        <button class="nav-item go" data-view="fame" data-c="fame" title="Hall of Fame">
+          <span class="nav-ic"><svg class="ic"><use href="#i-trophy"/></svg></span><span>Hall of Fame</span><span class="nav-badge num" id="fame-badge" hidden></span>
+        </button>
+        <button class="nav-item go" data-view="konverto" data-c="konverto" title="Konverto">
+          <span class="nav-ic"><svg class="ic"><use href="#i-ghost"/></svg></span><span>Konverto</span><span class="nav-dot" id="kv-new" hidden></span>
         </button>
       </nav>
 
@@ -311,7 +326,11 @@
             </div>
             <p class="profile-bio" id="p-bio"></p>
             <div class="my-stats" id="my-stats" hidden></div>
-            <div class="outfits" id="outfits"><span class="outfits-label">Tenue de Konverto</span><div class="outfit-list" id="outfit-list"></div></div>
+            <div class="p-konverto">
+              <button class="p-kv-card go" data-view="konverto" type="button" title="Habiller mon Konverto"><img id="p-kv-img" alt="Mon Konverto" /><span><b>Mon Konverto</b><em id="p-kv-sub">Niveau 1</em></span></button>
+              <form class="p-kv-find" id="kv-find"><span>Voir le Konverto de quelqu’un</span><div><input id="kv-find-q" type="text" placeholder="@pseudo" spellcheck="false" autocomplete="off" maxlength="25" /><button class="btn ghost sm" type="submit">Voir</button></div></form>
+            </div>
+
             <button class="profile-saved" id="p-saved" type="button" title="Voir les sauvegardes" hidden><svg class="ic sm"><use href="#i-check"/></svg><span></span></button>
             <div class="profile-actions">
               <button class="btn ghost sm" id="edit-profile" type="button"><svg class="ic sm"><use href="#i-pencil"/></svg>Modifier le profil</button>
@@ -377,6 +396,60 @@
           <div class="panel-card rows" id="admin-list"></div>
           <p class="admin-note out">Une clé envoyée reste valable jusqu’à sa date de fin, même si tu retires la personne de la liste.</p>
         </div>
+        </div>
+      </section>
+
+      <!-- Hall of Fame -->
+      <section class="view" id="view-fame" data-view="fame" hidden>
+        <header class="fame-hero">
+          <div class="fame-cup" aria-hidden="true">
+            <svg viewBox="0 0 120 120"><defs><linearGradient id="cup-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffe7a3"/><stop offset=".45" stop-color="#f5c542"/><stop offset="1" stop-color="#c98a12"/></linearGradient></defs>
+              <path d="M38 22h44v26a22 22 0 0 1-44 0z" fill="url(#cup-g)"/><path d="M38 30H26a12 12 0 0 0 14 16M82 30h12a12 12 0 0 1-14 16" fill="none" stroke="url(#cup-g)" stroke-width="6" stroke-linecap="round"/>
+              <path d="M55 69h10v14H55z" fill="#d9a520"/><rect x="40" y="83" width="40" height="10" rx="3" fill="url(#cup-g)"/><rect x="34" y="93" width="52" height="9" rx="3" fill="#b07810"/>
+              <path d="M50 30c-2 8 0 16 6 20" stroke="#fff" stroke-opacity=".55" stroke-width="4" fill="none" stroke-linecap="round"/><path d="M60 34l3 6 6.5 1-4.7 4.5 1.1 6.5L60 49l-5.9 3 1.1-6.5-4.7-4.5 6.5-1z" fill="#fff6d6"/></svg>
+          </div>
+          <div class="fame-title"><h1>Hall of Fame</h1><p>Relève des défis en utilisant Konvert et gagne des tenues pour Konverto</p></div>
+          <div class="fame-level panel-card">
+            <div class="level-ring" id="fame-ring"><b class="num" id="fame-lv">1</b><span>niveau</span></div>
+            <div class="fame-level-text">
+              <b id="fame-xp" class="num">0 XP</b>
+              <div class="xp-bar"><i id="fame-xpbar"></i></div>
+              <span id="fame-next">Encore 30 XP pour le niveau 2</span>
+            </div>
+          </div>
+        </header>
+        <div class="fame-rarities" id="fame-rarities"></div>
+        <div class="fame-filters" role="tablist">
+          <button class="chip-tab" data-ff="all" aria-pressed="true">Tous</button>
+          <button class="chip-tab" data-ff="done" aria-pressed="false">Réussis</button>
+          <button class="chip-tab" data-ff="todo" aria-pressed="false">À faire</button>
+        </div>
+        <ul class="fame-grid" id="fame-grid"></ul>
+      </section>
+
+      <!-- Konverto -->
+      <section class="view" id="view-konverto" data-view="konverto" hidden>
+        <div class="kv-layout">
+          <div class="kv-stage" id="kv-stage">
+            <div class="kv-top">
+              <span class="kv-lv num" id="kv-lv">Niv. 1</span>
+              <b id="kv-owner">Mon Konverto</b>
+            </div>
+            <canvas id="kv-canvas" aria-label="Konverto en 3D. Glisse pour le faire tourner."></canvas>
+            <div class="kv-bubble" id="kv-bubble" role="status" hidden></div>
+            <div class="kv-foot">
+              <button class="icon-btn" id="kv-left" type="button" title="Tourner à gauche"><svg class="ic"><use href="#i-turn-l"/></svg></button>
+              <span>Glisse pour le faire tourner, clique pour le chatouiller</span>
+              <button class="icon-btn" id="kv-right" type="button" title="Tourner à droite"><svg class="ic"><use href="#i-turn-r"/></svg></button>
+            </div>
+            <button class="btn primary kv-share" id="kv-share" type="button"><svg class="ic"><use href="#i-share"/></svg>Partager mon Konverto</button>
+          </div>
+          <div class="kv-wardrobe">
+            <div class="kv-head"><h2>Garde-robe</h2><span class="num" id="kv-count"></span></div>
+            <div class="kv-slots" id="kv-slots" role="tablist"></div>
+            <div class="kv-items" id="kv-items"></div>
+            <p class="kv-tip">Les habits se gagnent dans le Hall of Fame. Les couleurs se débloquent en montant de niveau.</p>
+          </div>
         </div>
       </section>
 
@@ -669,7 +742,7 @@
           <button class="tip-close" id="tip-close" type="button" aria-label="Masquer les astuces" title="Masquer les astuces"><svg class="ic sm"><use href="#i-x"/></svg></button>
         </div>
       </div>
-      <div class="tip-ghost"><img src="img/peek.webp" alt="" /><svg class="outfit" id="tip-outfit" viewBox="0 0 352 288" aria-hidden="true"></svg></div>
+      <div class="tip-ghost"><img src="img/peek.webp" alt="" /></div>
     </div>
 
     <!-- Activité -->
@@ -851,6 +924,23 @@
     </div>
   </div>
 
+  <div class="modal" id="kv-share-modal" hidden>
+    <div class="modal-card kv-share-card" role="dialog" aria-modal="true" aria-labelledby="kvs-title">
+      <div class="modal-head"><h2 id="kvs-title">Partager mon Konverto</h2><button class="icon-btn" id="kvs-close" type="button" title="Fermer"><svg class="ic"><use href="#i-x"/></svg></button></div>
+      <img id="kvs-img" alt="Image de ton Konverto" />
+      <p class="kvs-note" id="kvs-note"></p>
+      <div class="modal-foot"><button class="btn ghost" id="kvs-copy" type="button"><svg class="ic sm"><use href="#i-copy"/></svg>Copier l’image</button><button class="btn primary" id="kvs-save" type="button"><svg class="ic sm"><use href="#i-download"/></svg>Enregistrer</button></div>
+    </div>
+  </div>
+
+  <div class="modal" id="kv-view-modal" hidden>
+    <div class="modal-card kv-view-card" role="dialog" aria-modal="true" aria-labelledby="kvv-title">
+      <div class="modal-head"><div><span class="news-kicker" id="kvv-kicker"></span><h2 id="kvv-title"></h2></div><button class="icon-btn" id="kvv-close" type="button" title="Fermer"><svg class="ic"><use href="#i-x"/></svg></button></div>
+      <canvas id="kvv-canvas" aria-label="Konverto en 3D"></canvas>
+      <p class="kvs-note">Glisse pour le faire tourner</p>
+    </div>
+  </div>
+
   <div class="modal" id="pl-modal" hidden>
     <div class="modal-card pl-card" role="dialog" aria-modal="true" aria-labelledby="pl-title">
       <div class="modal-head">
@@ -904,6 +994,8 @@
     <div class="drop-card"><svg class="ic lg"><use href="#i-upload"/></svg>Lâche pour convertir</div>
   </div>
   <script src="../formats.js"></script>
+  <script src="wardrobe.js"></script>
   <script src="renderer.js"></script>
+  <script type="module" src="konverto3d.js"></script>
 </body>
 </html>

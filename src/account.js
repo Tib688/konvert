@@ -379,4 +379,28 @@ async function deleteReport(id) {
   return true;
 }
 
-module.exports = { getAnnounce, setAnnounce, sendReport, listReports, deleteReport, init, enabled, status, refresh, accountRole, signUp, signIn, signInWithGoogle, signInWithDiscord, completeProfile, providerConfig, signOut, resetPassword, saveProfile, checkPseudoFree, ageOf, MIN_AGE };
+/* ---------- Konverto visible par les autres ---------- */
+const LOOK_KEYS = ['head', 'face', 'neck', 'back', 'ears', 'fx', 'body', 'accent'];
+const cleanLook = (l = {}) => Object.fromEntries(LOOK_KEYS.filter((k) => typeof l[k] === 'string' && /^[a-z]{0,16}$/.test(l[k])).map((k) => [k, l[k]]));
+async function publishLook({ look, level, trophies }) {
+  if (!session?.profile?.pseudo) return false;
+  const tok = await token();
+  await commit([{ update: { name: docPath(`looks/${session.uid}`), fields: {
+    pseudo: str(session.profile.pseudo), look: str(JSON.stringify(cleanLook(look))), level: str(Math.max(1, Math.min(99, level | 0))), trophies: str(Math.max(0, Math.min(99, trophies | 0))),
+  } } }], tok);
+  return true;
+}
+async function getLookByPseudo(pseudo) {
+  const p = cleanPseudo(String(pseudo || '').replace(/^@/, ''));
+  if (!/^[a-z0-9._]{3,24}$/.test(p)) throw fail('Pseudo invalide', 'BAD_PSEUDO');
+  const tok = await token();
+  const owner = await getDoc(`usernames/${p}`, tok);
+  if (!owner?.uid) throw fail(`Personne ne s’appelle @${p}`, 'NOT_FOUND');
+  const d = await getDoc(`looks/${owner.uid}`, tok);
+  if (!d) throw fail(`@${p} n’a pas encore habillé son Konverto`, 'NO_LOOK');
+  let look = {};
+  try { look = cleanLook(JSON.parse(d.look)); } catch {}
+  return { pseudo: p, look, level: Number(d.level) || 1, trophies: Number(d.trophies) || 0 };
+}
+
+module.exports = { publishLook, getLookByPseudo, getAnnounce, setAnnounce, sendReport, listReports, deleteReport, init, enabled, status, refresh, accountRole, signUp, signIn, signInWithGoogle, signInWithDiscord, completeProfile, providerConfig, signOut, resetPassword, saveProfile, checkPseudoFree, ageOf, MIN_AGE };

@@ -139,16 +139,56 @@ function trackJob(p) {
 }
 // Statistiques perso : téléchargements, conversions, poids total, formats préférés
 function countStats(j) {
-  const st = settings.myStats || { downloads: 0, conversions: 0, bytes: 0, formats: {}, since: Date.now() };
-  if (j.kind === 'convert') st.conversions += 1;
-  else st.downloads += Math.max(1, j.count || 1);
+  const st = { downloads: 0, conversions: 0, bytes: 0, formats: {}, since: Date.now(), ...(settings.myStats || {}) };
+  const f = String(j.format || path.extname(j.file || '').slice(1)).toLowerCase();
+  const n = Math.max(1, j.count || 1);
+  if (j.kind === 'convert') {
+    st.conversions += 1;
+    // Une photo convertie (pas une vidéo transformée en image)
+    if (mediaKind(j.source?.input || '') === 'image' && !/\.gif$/i.test(j.source?.input || '')) st.photos = (st.photos || 0) + 1;
+  } else {
+    st.downloads += n;
+    if (n > 1) st.playlists = (st.playlists || 0) + 1;
+    const h = new Date().getHours();
+    if (h < 5) st.night = (st.night || 0) + 1;
+  }
+  if (f === 'gif') st.gifs = (st.gifs || 0) + 1;
+  if (['mp3', 'm4a', 'opus', 'ogg', 'flac', 'wav', 'aac'].includes(f)) st.sounds = (st.sounds || 0) + n;
   st.bytes += j.size || 0;
-  const f = String(j.format || '').toLowerCase();
   if (f) st.formats[f] = (st.formats[f] || 0) + 1;
+  markDay(st);
   settings.myStats = st;
   saveSettings();
   send('stats', st);
 }
+// Jours différents où Konvert a servi (pour le succès « Fidèle »)
+function markDay(st) {
+  const d = new Date().toISOString().slice(0, 10);
+  st.days = st.days || [];
+  if (!st.days.includes(d)) st.days = [...st.days, d].slice(-60);
+}
+// Petits compteurs envoyés par l'interface (favoris, tenues, partage…)
+const BUMPS = ['keeps', 'favs', 'outfits', 'shares'];
+ipcMain.handle('stats:bump', (_e, key) => {
+  if (!BUMPS.includes(key)) return settings.myStats || {};
+  const st = { downloads: 0, conversions: 0, bytes: 0, formats: {}, since: Date.now(), ...(settings.myStats || {}) };
+  st[key] = (st[key] || 0) + 1;
+  markDay(st);
+  settings.myStats = st;
+  saveSettings();
+  send('stats', st);
+  return st;
+});
+// Enregistrer l'image « Mon Konverto »
+ipcMain.handle('konverto:save', async (_e, dataUrl) => {
+  const m = /^data:image\/png;base64,([A-Za-z0-9+/=]+)$/.exec(String(dataUrl || ''));
+  if (!m) return { error: 'Image invalide' };
+  const r = await dialog.showSaveDialog(win, { defaultPath: path.join(app.getPath('pictures'), 'Mon Konverto.png'), filters: [{ name: 'Image PNG', extensions: ['png'] }] });
+  if (r.canceled || !r.filePath) return { canceled: true };
+  fs.writeFileSync(r.filePath, Buffer.from(m[1], 'base64'));
+  shell.showItemInFolder(r.filePath);
+  return { path: r.filePath };
+});
 function updateProgressBar() {
   if (!win || win.isDestroyed()) return;
   const active = [...jobInfo.values()].filter((j) => ['preparing', 'running', 'processing'].includes(j.status));
@@ -1013,6 +1053,8 @@ function applyAccountProfile(p) {
   saveSettings();
 }
 const accountView = () => ({ ...account.status(), profile: profileView() });
+ipcMain.handle('konverto:publish', attempt(async (_e, d) => ({ ok: await account.publishLook(d || {}) })));
+ipcMain.handle('konverto:lookup', attempt(async (_e, pseudo) => account.getLookByPseudo(pseudo)));
 ipcMain.handle('announce:get', () => account.getAnnounce());
 ipcMain.handle('announce:set', attempt(async (_e, text) => {
   if (role() !== 'owner') throw new Error('Réservé à l’owner');

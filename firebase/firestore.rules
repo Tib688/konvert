@@ -69,6 +69,21 @@ service cloud.firestore {
       allow update: if false;
     }
 
+    // Konverto : chacun montre le sien aux comptes connectés
+    match /looks/{uid} {
+      allow get: if request.auth != null;
+      allow list: if false;
+      allow write: if signedIn(uid)
+        && request.resource.data.keys().hasOnly(['pseudo', 'look', 'level', 'trophies'])
+        && pseudoOk(request.resource.data.pseudo) && ownsPseudoNow(request.resource.data.pseudo, uid)
+        && request.resource.data.look is string && request.resource.data.look.size() <= 400
+        && request.resource.data.level is string && request.resource.data.level.size() <= 2
+        && request.resource.data.trophies is string && request.resource.data.trophies.size() <= 2;
+    }
+    function ownsPseudoNow(p, uid) {
+      return get(/databases/$(db)/documents/usernames/$(p)).data.uid == uid;
+    }
+
     match /usernames/{name} {
       // Savoir si un pseudo est libre, sans pouvoir lister tous les pseudos
       allow get: if true;
