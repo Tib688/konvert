@@ -40,6 +40,35 @@ service cloud.firestore {
       allow list, write: if false;
     }
 
+    function owner() {
+      return request.auth != null && get(/databases/$(db)/documents/roles/$(request.auth.uid)).data.role == 'owner';
+    }
+
+    // Message de l'équipe : lisible par tous, écrit seulement par l'owner
+    match /config/announce {
+      allow get: if true;
+      allow write: if owner()
+        && request.resource.data.keys().hasOnly(['text', 'by', 'at'])
+        && request.resource.data.text is string && request.resource.data.text.size() <= 280
+        && request.resource.data.by == request.auth.uid
+        && request.resource.data.at == request.time;
+    }
+
+    // « Ça ne marche pas » : un compte connecté envoie un lien, seul l'owner les lit
+    match /reports/{id} {
+      allow create: if request.auth != null
+        && request.resource.data.keys().hasOnly(['url', 'error', 'version', 'os', 'uid', 'pseudo', 'at'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.url is string && request.resource.data.url.size() <= 2000
+        && request.resource.data.error is string && request.resource.data.error.size() <= 500
+        && request.resource.data.version is string && request.resource.data.version.size() <= 20
+        && request.resource.data.os is string && request.resource.data.os.size() <= 20
+        && request.resource.data.pseudo is string && request.resource.data.pseudo.size() <= 24
+        && request.resource.data.at == request.time;
+      allow read, delete: if owner();
+      allow update: if false;
+    }
+
     match /usernames/{name} {
       // Savoir si un pseudo est libre, sans pouvoir lister tous les pseudos
       allow get: if true;

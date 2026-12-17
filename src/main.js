@@ -133,9 +133,21 @@ function trackJob(p) {
   const cur = { ...prev, ...p };
   jobInfo.set(p.id, cur);
   if (p.file) allowFile(p.file);
-  if (p.status === 'done' && prev.status !== 'done') notifyDone(cur);
+  if (p.status === 'done' && prev.status !== 'done') { notifyDone(cur); countStats(cur); }
   if (['done', 'error', 'cancelled'].includes(p.status)) setTimeout(() => { jobInfo.delete(p.id); updateProgressBar(); }, 0);
   updateProgressBar();
+}
+// Statistiques perso : téléchargements, conversions, poids total, formats préférés
+function countStats(j) {
+  const st = settings.myStats || { downloads: 0, conversions: 0, bytes: 0, formats: {}, since: Date.now() };
+  if (j.kind === 'convert') st.conversions += 1;
+  else st.downloads += Math.max(1, j.count || 1);
+  st.bytes += j.size || 0;
+  const f = String(j.format || '').toLowerCase();
+  if (f) st.formats[f] = (st.formats[f] || 0) + 1;
+  settings.myStats = st;
+  saveSettings();
+  send('stats', st);
 }
 function updateProgressBar() {
   if (!win || win.isDestroyed()) return;
@@ -207,6 +219,56 @@ function cleanName(name) {
     .replace(/^\.+/, '')
     .slice(0, 180);
 }
+
+/* ---------- Fichiers ouverts avec Konvert (glissés sur l'icône) ---------- */
+let pendingOpen = [];
+let rendererReady = false;
+function openFiles(paths) {
+  const ok = paths.filter((p) => p && !p.startsWith('-') && mediaKind(p) && fs.existsSync(p)).map((p) => path.resolve(p));
+  if (!ok.length) return;
+  ok.forEach(allowFile);
+  if (win && rendererReady) {
+    send('open-files', ok);
+    if (win.isMinimized()) win.restore();
+    win.show();
+    win.focus();
+  } else pendingOpen.push(...ok);
+}
+// Mac : fichier lâché sur l'icône du Dock ou « Ouvrir avec »
+app.on('open-file', (e, p) => { e.preventDefault(); openFiles([p]); });
+// Windows : fichier lâché sur l'icône. Une seule fenêtre Konvert à la fois.
+if (!app.requestSingleInstanceLock()) app.exit(0);
+else app.on('second-instance', (_e, argv) => {
+  openFiles(argv.slice(1));
+  if (win) { if (win.isMinimized()) win.restore(); win.focus(); }
+});
+ipcMain.handle('open-files:ready', () => {
+  rendererReady = true;
+  const list = pendingOpen.splice(0);
+  if (process.platform !== 'darwin') list.push(...process.argv.slice(app.isPackaged ? 1 : 2).filter((p) => mediaKind(p) && fs.existsSync(p)).map((p) => path.resolve(p)));
+  list.forEach(allowFile);
+  return [...new Set(list)];
+});
+
+/* ---------- Mode compact : petite fenêtre toujours devant ---------- */
+let normalBounds = null;
+ipcMain.handle('window:compact', (_e, on) => {
+  if (!win) return false;
+  if (on) {
+    normalBounds = win.getBounds();
+    win.setMinimumSize(340, 300);
+    const { width, height } = settings.compactSize || { width: 380, height: 540 };
+    win.setSize(width, height, true);
+    win.setAlwaysOnTop(true, 'floating');
+  } else {
+    settings.compactSize = { width: win.getBounds().width, height: win.getBounds().height };
+    saveSettings();
+    win.setAlwaysOnTop(false);
+    win.setMinimumSize(720, 560);
+    if (normalBounds) win.setBounds(normalBounds, true);
+  }
+  return on;
+});
 
 function createWindow() {
   win = new BrowserWindow({
@@ -338,21 +400,37 @@ function lastErrorLine(text) {
 // dans la meilleure qualité du site, puis mis au format par Konvert avec les réglages choisis.
 const DIRECT = ['mp4', 'mkv'];
 
+// Nom des fichiers téléchargés, d'après le modèle choisi dans les réglages
+const NAME_TEMPLATES = {
+  title: '%(title).150B',
+  'title-id': '%(title).150B [%(id)s]',
+  'artist-title': '%(artist,uploader|Inconnu).60B - %(track,title).120B',
+  'date-title': '%(upload_date>%Y-%m-%d|)s %(title).150B',
+  'channel-title': '%(uploader|Inconnu).60B - %(title).120B',
+};
+const nameTemplate = () => NAME_TEMPLATES[settings.nameTemplate] || NAME_TEMPLATES['title-id'];
+const FORMATS_KIND = (f) => formats.FORMATS[f]?.kind;
+
 function buildDownloadArgs(o, opt, dir) {
   const direct = DIRECT.includes(o.format);
   const audio = formats.FORMATS[o.format].kind === 'audio';
   const args = [
     '--newline', '--progress', '--no-simulate', '--no-mtime',
     '--progress-template', 'download:PROG|%(progress._percent_str)s|%(progress._speed_str)s|%(progress._eta_str)s|%(progress.filename)s',
-    '--print', 'before_dl:META|%(title)s|%(thumbnail)s',
+    '--print', 'before_dl:META|%(title)s|%(thumbnail)s|%(artist,uploader)s',
     '--print', 'after_move:FILE|%(filepath)s',
     '--ffmpeg-location', FFMPEG,
     '--js-runtimes', `node:${process.execPath}`,
     '-P', dir,
-    '-o', o.playlist ? '%(playlist_title|)s/%(title).150B [%(id)s].%(ext)s'
-      : cleanName(o.filename) ? `${cleanName(o.filename).replace(/%/g, '%%')}.%(ext)s` : '%(title).150B [%(id)s].%(ext)s',
+    '-o', o.playlist ? `%(playlist_title|)s/${nameTemplate()}.%(ext)s`
+      : cleanName(o.filename) ? `${cleanName(o.filename).replace(/%/g, '%%')}.%(ext)s` : `${nameTemplate()}.%(ext)s`,
     o.playlist ? '--yes-playlist' : '--no-playlist',
   ];
+  if (o.playlist && /^[0-9,\-]{1,2000}$/.test(o.playlistItems || '')) args.push('--playlist-items', o.playlistItems);
+  // Vitesse maximale choisie dans les réglages (par exemple 5M = 5 Mo/s)
+  if (/^\d+(\.\d+)?[KM]$/.test(settings.rateLimit || '')) args.push('-r', settings.rateLimit);
+  // Sous-titres à part, en .srt à côté de la vidéo
+  if (o.subsFile && FORMATS_KIND(o.format) === 'video') args.push('--write-subs', '--write-auto-subs', '--sub-langs', 'fr.*,en.*', '--convert-subs', 'srt');
   if (settings.cookiesBrowser) args.push('--cookies-from-browser', settings.cookiesBrowser);
   if (o.metadata) args.push('--embed-metadata');
   // Ne garder qu'un passage de la vidéo, par exemple 1:20 à 2:05
@@ -400,6 +478,13 @@ async function finishDownload(id, o, file, stagingDir) {
   const output = uniquePath(outDir, name, o.format);
   const cover = path.join(path.dirname(file), `${name}.jpg`);
   await runFfmpeg(id, { input: file, format: o.format, options: o.options, cover: o.metadata && fs.existsSync(cover) ? cover : null }, output, 'dl');
+  // Sous-titres .srt demandés à part : rangés à côté de la vidéo, avec le même nom
+  for (const f of fs.readdirSync(path.dirname(file))) {
+    if (f.startsWith(name) && f.endsWith('.srt')) {
+      const lang = f.slice(name.length).replace(/\.srt$/, '');
+      try { fs.copyFileSync(path.join(path.dirname(file), f), path.join(outDir, `${path.parse(output).name}${lang}.srt`)); } catch {}
+    }
+  }
   return output;
 }
 
@@ -430,78 +515,135 @@ async function startDownload(o) {
   const cleanup = () => { if (!direct) fs.rm(dir, { recursive: true, force: true }, () => {}); };
   const downloaded = [];
 
-  const child = spawn(YTDLP, buildDownloadArgs(o, opt, dir), { env: childEnv() });
-  jobs.set(id, child);
-  let stderr = '';
-  let lastFile = null;
-  let buffer = '';
-  let part = 0, partName = null, item = 0;
-  send('job', { id, status: 'running', percent: 0 });
+  const seen = new Set();
+  let paused = false;
 
-  child.stdout.on('data', (chunk) => {
-    buffer += chunk.toString('utf8');
-    const lines = buffer.split(/\r?\n/);
-    buffer = lines.pop();
-    for (const line of lines) {
-      if (line.startsWith('PROG|')) {
-        const [, pct, speed, eta, name = ''] = line.split('|');
-        const percent = parseFloat(pct);
-        if (name !== partName) {
-          partName = name;
-          part += 1;
+  // Lance (ou relance après une pause) yt-dlp : les morceaux déjà reçus sont repris
+  const runOnce = async () => {
+    await takeSlot(id);
+    if (cancelledEarly.delete(id)) { freeSlot(); cleanup(); return send('job', { id, status: 'cancelled' }); }
+    const child = spawn(YTDLP, buildDownloadArgs(o, opt, dir), { env: childEnv() });
+    jobs.set(id, child);
+    let stderr = '';
+    let lastFile = null;
+    let buffer = '';
+    let part = 0, partName = null, item = 0;
+    send('job', { id, status: 'running', percent: 0 });
+
+    child.stdout.on('data', (chunk) => {
+      buffer += chunk.toString('utf8');
+      const lines = buffer.split(/\r?\n/);
+      buffer = lines.pop();
+      for (const line of lines) {
+        if (line.startsWith('PROG|')) {
+          const [, pct, speed, eta, name = ''] = line.split('|');
+          const percent = parseFloat(pct);
+          if (name !== partName) {
+            partName = name;
+            part += 1;
+          }
+          send('job', { id, status: 'running', percent: isNaN(percent) ? undefined : percent, speed: speed.trim(), eta: eta.trim(), part, item });
+        } else if (line.startsWith('META|')) {
+          const [, title, thumb, uploader = ''] = line.split('|');
+          item += 1;
+          part = 0;
+          partName = null;
+          send('job', { id, title, thumbnail: thumb && thumb !== 'NA' ? thumb : null, percent: 0, item, uploader: uploader !== 'NA' ? uploader : '' });
+        } else if (line.startsWith('FILE|')) {
+          lastFile = line.slice(5);
+          if (!seen.has(lastFile)) { seen.add(lastFile); downloaded.push(lastFile); }
+          if (direct) send('job', { id, file: lastFile });
+        } else if (/\[(ExtractAudio|Merger|VideoRemuxer|EmbedThumbnail|Metadata|FFmpeg)/.test(line)) {
+          send('job', { id, status: 'processing', percent: 0 });
         }
-        send('job', { id, status: 'running', percent: isNaN(percent) ? undefined : percent, speed: speed.trim(), eta: eta.trim(), part, item });
-      } else if (line.startsWith('META|')) {
-        const [, title, thumb] = line.split('|');
-        item += 1;
-        part = 0;
-        partName = null;
-        send('job', { id, title, thumbnail: thumb && thumb !== 'NA' ? thumb : null, percent: 0, item });
-      } else if (line.startsWith('FILE|')) {
-        lastFile = line.slice(5);
-        downloaded.push(lastFile);
-        if (direct) send('job', { id, file: lastFile });
-      } else if (/\[(ExtractAudio|Merger|VideoRemuxer|EmbedThumbnail|Metadata|FFmpeg)/.test(line)) {
-        send('job', { id, status: 'processing', percent: 0 });
       }
-    }
-  });
-  child.stderr.on('data', (d) => {
-    const s = d.toString('utf8');
-    stderr += s;
-    if (/\[(ExtractAudio|Merger|VideoRemuxer|EmbedThumbnail)/.test(s)) send('job', { id, status: 'processing', percent: 0 });
-  });
-  child.on('error', (e) => {
-    jobs.delete(id);
-    cleanup();
-    send('job', { id, status: 'error', error: e.message });
-  });
-  child.on('close', async (code) => {
-    jobs.delete(id);
-    if (child.cancelled) {
+    });
+    child.stderr.on('data', (d) => {
+      const s = d.toString('utf8');
+      stderr += s;
+      if (/\[(ExtractAudio|Merger|VideoRemuxer|EmbedThumbnail)/.test(s)) send('job', { id, status: 'processing', percent: 0 });
+    });
+    child.on('error', (e) => {
+      jobs.delete(id);
+      freeSlot();
       cleanup();
-      return send('job', { id, status: 'cancelled' });
-    }
-    if (code !== 0 && !(downloaded.length && !direct && o.playlist)) {
-      cleanup();
-      return send('job', { id, status: 'error', error: friendlyError(lastErrorLine(stderr)) });
-    }
-    if (direct) return send('job', { id, status: 'done', percent: 100, file: lastFile, size: sizeOf(lastFile) });
-    try {
-      if (!downloaded.length) throw new Error('Le site n’a renvoyé aucun fichier');
-      let out;
-      for (const f of downloaded) {
-        send('job', { id, status: 'processing', percent: 0 });
-        out = await finishDownload(id, o, f, dir);
+      send('job', { id, status: 'error', error: e.message });
+    });
+    child.on('close', async (code) => {
+      jobs.delete(id);
+      freeSlot();
+      if (child.paused) {
+        paused = true;
+        resumers.set(id, () => { paused = false; send('job', { id, status: 'queued' }); runOnce(); });
+        return send('job', { id, status: 'paused' });
       }
-      send('job', { id, status: 'done', percent: 100, file: out, size: sizeOf(out) });
-    } catch (e) {
-      send('job', e.cancelled ? { id, status: 'cancelled' } : { id, status: 'error', error: e.message });
-    } finally {
-      cleanup();
-    }
-  });
+      if (child.cancelled) {
+        cleanup();
+        return send('job', { id, status: 'cancelled' });
+      }
+      if (code !== 0 && !(downloaded.length && !direct && o.playlist)) {
+        cleanup();
+        return send('job', { id, status: 'error', error: friendlyError(lastErrorLine(stderr)) });
+      }
+      if (direct) return send('job', { id, status: 'done', percent: 100, file: lastFile, size: sizeOf(lastFile) });
+      try {
+        if (!downloaded.length) throw new Error('Le site n’a renvoyé aucun fichier');
+        let out;
+        for (const f of downloaded) {
+          send('job', { id, status: 'processing', percent: 0 });
+          out = await finishDownload(id, o, f, dir);
+        }
+        send('job', { id, status: 'done', percent: 100, file: out, size: sizeOf(out), count: downloaded.length });
+      } catch (e) {
+        send('job', e.cancelled ? { id, status: 'cancelled' } : { id, status: 'error', error: e.message });
+      } finally {
+        cleanup();
+      }
+    });
+  };
+  runOnce();
   return id;
+}
+
+/* ---------- File d'attente : quelques téléchargements à la fois, les autres attendent ---------- */
+const resumers = new Map(); // id -> relance après une pause
+let running = 0;
+const waiting = [];
+const maxParallel = () => Math.min(5, Math.max(1, parseInt(settings.parallel, 10) || 2));
+function takeSlot(id) {
+  if (running < maxParallel()) { running += 1; return Promise.resolve(); }
+  send('job', { id, status: 'queued' });
+  return new Promise((resolve) => waiting.push({ id, resolve }));
+}
+function freeSlot() {
+  running = Math.max(0, running - 1);
+  while (waiting.length && running < maxParallel()) {
+    running += 1;
+    waiting.shift().resolve();
+  }
+}
+
+// Liste des vidéos d'une playlist, pour choisir lesquelles télécharger
+async function playlistEntries(url) {
+  await ensureYtDlp();
+  return new Promise((resolve, reject) => {
+    const args = ['--flat-playlist', '--yes-playlist', '-J', '--playlist-end', '500', '--js-runtimes', `node:${process.execPath}`];
+    if (settings.cookiesBrowser) args.push('--cookies-from-browser', settings.cookiesBrowser);
+    const child = spawn(YTDLP, [...args, '--', url], { env: childEnv() });
+    let out = '', err = '';
+    child.stdout.on('data', (d) => (out += d));
+    child.stderr.on('data', (d) => (err += d));
+    child.on('error', reject);
+    child.on('close', (code) => {
+      try {
+        const j = JSON.parse(out);
+        const entries = (j.entries || []).map((e, i) => ({ n: i + 1, title: e.title || e.id || `Vidéo ${i + 1}`, duration: e.duration || null }));
+        resolve({ title: j.title || '', entries });
+      } catch {
+        reject(new Error(code ? friendlyError(lastErrorLine(err)) : 'Ce lien n’est pas une playlist'));
+      }
+    });
+  });
 }
 
 function friendlyError(msg) {
@@ -599,7 +741,7 @@ async function startConvert(o) {
     output = uniquePath(dir, base, o.format, reserved);
     reserved.add(output);
     await runFfmpeg(id, o, output, 'cv');
-    send('job', { id, status: 'done', percent: 100, file: output, size: sizeOf(output) });
+    send('job', { id, status: 'done', percent: 100, file: output, size: sizeOf(output), inputSize: sizeOf(o.input) });
   } catch (e) {
     send('job', e.cancelled ? { id, status: 'cancelled' } : { id, status: 'error', error: e.message });
   } finally {
@@ -871,6 +1013,18 @@ function applyAccountProfile(p) {
   saveSettings();
 }
 const accountView = () => ({ ...account.status(), profile: profileView() });
+ipcMain.handle('announce:get', () => account.getAnnounce());
+ipcMain.handle('announce:set', attempt(async (_e, text) => {
+  if (role() !== 'owner') throw new Error('Réservé à l’owner');
+  return { announce: await account.setAnnounce(text) };
+}));
+ipcMain.handle('report:send', attempt(async (_e, r) => {
+  if (!/^https?:\/\//.test(r?.url || '')) throw new Error('Lien invalide');
+  await account.sendReport({ url: r.url, error: r.error, version: app.getVersion(), os: IS_MAC ? 'Mac' : process.platform === 'win32' ? 'Windows' : 'Linux' });
+  return { ok: true };
+}));
+ipcMain.handle('reports:list', attempt(async () => ({ reports: await account.listReports() })));
+ipcMain.handle('reports:delete', attempt(async (_e, id) => { await account.deleteReport(id); return { ok: true }; }));
 ipcMain.handle('account:status', () => accountView());
 ipcMain.handle('account:refresh', attempt(async () => {
   const s = await account.refresh();
@@ -1056,6 +1210,12 @@ ipcMain.handle('library:add', (_e, item) => {
   }
   return libraryView();
 });
+ipcMain.handle('library:fav', (_e, id) => {
+  const it = library.find((x) => x.id === id);
+  if (it) { it.fav = !it.fav; saveLibrary(); }
+  return libraryView();
+});
+ipcMain.handle('stats:get', () => settings.myStats || {});
 ipcMain.handle('library:remove', (_e, id) => {
   library = library.filter((it) => it.id !== id);
   saveLibrary();
@@ -1078,8 +1238,22 @@ ipcMain.handle('shell:openOutput', () => {
 });
 ipcMain.handle('download:start', (_e, o) => startDownload(o));
 ipcMain.handle('convert:start', (_e, o) => startConvert(o));
+ipcMain.handle('job:pause', (_e, id) => {
+  const child = jobs.get(id);
+  if (child && !child.cancelled) { child.paused = true; killTree(child); }
+});
+ipcMain.handle('job:resume', (_e, id) => {
+  const go = resumers.get(id);
+  resumers.delete(id);
+  if (go) go();
+});
+ipcMain.handle('playlist:list', attempt((_e, url) => playlistEntries(String(url || ''))));
 ipcMain.handle('job:cancel', (_e, id) => {
   const child = jobs.get(id);
+  // En pause ou dans la file : on l'annule sans attendre
+  if (resumers.delete(id)) return send('job', { id, status: 'cancelled' });
+  const queued = waiting.findIndex((w) => w.id === id);
+  if (queued >= 0) { const [w] = waiting.splice(queued, 1); cancelledEarly.add(id); running += 1; w.resolve(); return; }
   if (child) {
     child.cancelled = true;
     killTree(child);

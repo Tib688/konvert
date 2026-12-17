@@ -324,4 +324,59 @@ async function saveProfile({ pseudo, name, bio, avatar }) {
 
 const providerConfig = () => config;
 
-module.exports = { init, enabled, status, refresh, accountRole, signUp, signIn, signInWithGoogle, signInWithDiscord, completeProfile, providerConfig, signOut, resetPassword, saveProfile, checkPseudoFree, ageOf, MIN_AGE };
+/* ---------- Message à tous et signalements ---------- */
+
+const str = (v) => ({ stringValue: String(v ?? '') });
+const timeOf = (f) => (f?.timestampValue ? Date.parse(f.timestampValue) : 0);
+// Message de l'owner, lisible par tout le monde (même sans compte)
+async function getAnnounce() {
+  if (!enabled()) return null;
+  try {
+    const d = await call(`${STORE}/${docPath('config/announce')}`);
+    const text = d.fields?.text?.stringValue || '';
+    return text ? { text, at: timeOf(d.fields.at) } : null;
+  } catch (e) {
+    return null;
+  }
+}
+async function setAnnounce(text) {
+  const t = String(text || '').trim().slice(0, 280);
+  const tok = await token();
+  await commit([{ update: { name: docPath('config/announce'), fields: { text: str(t), by: str(session.uid) } }, updateTransforms: [{ fieldPath: 'at', setToServerValue: 'REQUEST_TIME' }] }], tok);
+  return getAnnounce();
+}
+// « Ça ne marche pas » : le lien en panne part chez l'owner
+async function sendReport({ url, error, version, os }) {
+  if (!session) throw fail('Connecte-toi pour envoyer un signalement', 'SIGNED_OUT');
+  const tok = await token();
+  const id = require('crypto').randomUUID().replace(/-/g, '');
+  await commit([{
+    update: { name: docPath(`reports/${id}`), fields: { url: str(String(url).slice(0, 2000)), error: str(String(error || '').slice(0, 500)), version: str(String(version).slice(0, 20)), os: str(String(os).slice(0, 20)), uid: str(session.uid), pseudo: str(session.profile?.pseudo || '') } },
+    currentDocument: { exists: false },
+    updateTransforms: [{ fieldPath: 'at', setToServerValue: 'REQUEST_TIME' }],
+  }], tok);
+  return true;
+}
+async function listReports() {
+  const tok = await token();
+  const rows = await call(`${STORE}/${docPath('')}`.replace(/\/$/, '') + ':runQuery', {
+    token: tok,
+    body: { structuredQuery: { from: [{ collectionId: 'reports' }], orderBy: [{ field: { fieldPath: 'at' }, direction: 'DESCENDING' }], limit: 100 } },
+  });
+  return (Array.isArray(rows) ? rows : []).filter((r) => r.document).map(({ document: d }) => ({
+    id: d.name.split('/').pop(),
+    url: d.fields.url?.stringValue || '',
+    error: d.fields.error?.stringValue || '',
+    version: d.fields.version?.stringValue || '',
+    os: d.fields.os?.stringValue || '',
+    pseudo: d.fields.pseudo?.stringValue || '',
+    at: timeOf(d.fields.at),
+  }));
+}
+async function deleteReport(id) {
+  if (!/^[a-f0-9]{32}$/.test(id)) throw fail('Signalement inconnu', 'BAD_ID');
+  await call(`${STORE}/${docPath(`reports/${id}`)}`, { method: 'DELETE', token: await token() });
+  return true;
+}
+
+module.exports = { getAnnounce, setAnnounce, sendReport, listReports, deleteReport, init, enabled, status, refresh, accountRole, signUp, signIn, signInWithGoogle, signInWithDiscord, completeProfile, providerConfig, signOut, resetPassword, saveProfile, checkPseudoFree, ageOf, MIN_AGE };

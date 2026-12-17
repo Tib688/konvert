@@ -16,6 +16,10 @@
     <symbol id="i-clipboard" viewBox="0 0 24 24"><rect x="6" y="4.5" width="12" height="16" rx="2.5"/><path d="M9.5 4.5V4a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v.5"/></symbol>
     <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3.5 7.5a2 2 0 0 1 2-2h3.8l2 2h7.2a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></symbol>
     <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.8v12.4a.8.8 0 0 0 1.2.7l9.6-6.2a.8.8 0 0 0 0-1.4L9.2 5.1a.8.8 0 0 0-1.2.7z"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><path d="M9 6v12M15 6v12"/></symbol>
+    <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 4.5l2.3 4.7 5.2.8-3.8 3.7.9 5.2-4.6-2.4-4.6 2.4.9-5.2-3.8-3.7 5.2-.8z"/></symbol>
+    <symbol id="i-flag" viewBox="0 0 24 24"><path d="M6 20V5m0 0h10l-2 3.5 2 3.5H6"/></symbol>
+    <symbol id="i-pip" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="2.5"/><rect x="12" y="12" width="6" height="4.5" rx="1"/></symbol>
     <symbol id="i-x" viewBox="0 0 24 24"><path d="M6.5 6.5l11 11m0-11-11 11"/></symbol>
     <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
     <symbol id="i-retry" viewBox="0 0 24 24"><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3M4.5 4.5v4h4"/></symbol>
@@ -90,6 +94,11 @@
 
     <!-- Contenu -->
     <main class="content">
+      <div id="announce" class="announce" role="status" hidden>
+        <img src="img/peek.webp" alt="" />
+        <div><b>Message de l’équipe Konvert</b><p id="announce-text"></p></div>
+        <button class="icon-btn" id="announce-close" type="button" title="Fermer"><svg class="ic sm"><use href="#i-x"/></svg></button>
+      </div>
       <div id="setup-banner" class="banner" hidden>
         <div class="banner-row">
           <span>Préparation de Konvert…</span>
@@ -182,8 +191,12 @@
             <input type="checkbox" class="switch" id="dl-meta" checked />
           </label>
           <label class="row">
-            <div class="row-text"><b>Playlist entière</b><span>Toutes les vidéos si le lien est une playlist</span></div>
+            <div class="row-text"><b>Playlist</b><span>Si le lien est une playlist, tu choisis les vidéos à garder</span></div>
             <input type="checkbox" class="switch" id="dl-playlist" />
+          </label>
+          <label class="row">
+            <div class="row-text"><b>Sous-titres à part</b><span>Un fichier .srt (français ou anglais) à côté de la vidéo</span></div>
+            <input type="checkbox" class="switch" id="dl-subs-file" />
           </label>
         </div>
         </div>
@@ -204,6 +217,15 @@
 
         <div class="cols">
         <div class="col-format">
+        <h2 class="section-title">Préréglages</h2>
+        <div class="presets" id="cv-presets">
+          <button type="button" data-preset="discord"><b>Discord</b><span>.mp4, moins de 10 Mo</span></button>
+          <button type="button" data-preset="whatsapp"><b>WhatsApp</b><span>.mp4, moins de 16 Mo</span></button>
+          <button type="button" data-preset="instagram"><b>Instagram</b><span>.mp4 en 4:5</span></button>
+          <button type="button" data-preset="tiktok"><b>TikTok</b><span>.mp4 vertical 9:16</span></button>
+          <button type="button" data-preset="sound"><b>Le son seul</b><span>.mp3</span></button>
+          <button type="button" data-preset="gif"><b>GIF</b><span>.gif animé</span></button>
+        </div>
         <h2 class="section-title">Convertir en</h2>
         <div class="format-groups" id="cv-format">
           <div class="fgroup" data-kind="image">
@@ -250,6 +272,18 @@
             <div class="row-text"><b id="cv-clip-label">Passage</b><span id="cv-clip-hint"></span></div>
             <div class="clip-range"><input id="cv-start" class="mono" type="text" placeholder="0:00" aria-label="Début" /><span id="cv-clip-to">à</span><input id="cv-end" class="mono" type="text" placeholder="fin" aria-label="Fin" /></div>
           </div>
+          <div class="row" id="cv-crop-row">
+            <div class="row-text"><b>Cadrage</b><span>Garde le centre de l’image au format choisi</span></div>
+            <div class="select"><select id="cv-crop">
+              <option value="">Original</option><option value="1:1">Carré 1:1</option><option value="9:16">Vertical 9:16</option><option value="4:5">Portrait 4:5</option><option value="16:9">Horizontal 16:9</option>
+            </select><svg class="ic sm"><use href="#i-chevron"/></svg></div>
+          </div>
+          <div class="row" id="cv-target-row">
+            <div class="row-text"><b>Taille maximale</b><span>Konvert règle la qualité pour que la vidéo tienne dedans</span></div>
+            <div class="select"><select id="cv-target">
+              <option value="">Pas de limite</option><option value="8">8 Mo</option><option value="10">10 Mo</option><option value="16">16 Mo</option><option value="25">25 Mo</option><option value="50">50 Mo</option><option value="100">100 Mo</option>
+            </select><svg class="ic sm"><use href="#i-chevron"/></svg></div>
+          </div>
         </div>
         </div>
         </div>
@@ -276,6 +310,8 @@
               <div class="stat" data-kind="image"><b class="num" id="st-image">0</b><span>Images</span></div>
             </div>
             <p class="profile-bio" id="p-bio"></p>
+            <div class="my-stats" id="my-stats" hidden></div>
+            <div class="outfits" id="outfits"><span class="outfits-label">Tenue de Konverto</span><div class="outfit-list" id="outfit-list"></div></div>
             <button class="profile-saved" id="p-saved" type="button" title="Voir les sauvegardes" hidden><svg class="ic sm"><use href="#i-check"/></svg><span></span></button>
             <div class="profile-actions">
               <button class="btn ghost sm" id="edit-profile" type="button"><svg class="ic sm"><use href="#i-pencil"/></svg>Modifier le profil</button>
@@ -290,7 +326,9 @@
           <button class="tab" role="tab" data-f="video" aria-selected="false"><svg class="ic sm"><use href="#i-play"/></svg>Vidéos</button>
           <button class="tab" role="tab" data-f="audio" aria-selected="false"><svg class="ic sm"><use href="#i-music"/></svg>Sons</button>
           <button class="tab" role="tab" data-f="image" aria-selected="false"><svg class="ic sm"><use href="#i-image"/></svg>Images</button>
+          <button class="tab" role="tab" data-f="fav" aria-selected="false"><svg class="ic sm"><use href="#i-star"/></svg>Favoris</button>
         </div>
+        <div class="lib-search"><svg class="ic sm"><use href="#i-search"/></svg><input id="lib-q" type="search" placeholder="Rechercher dans la bibliothèque" aria-label="Rechercher dans la bibliothèque" /></div>
         <ul class="library" id="library"></ul>
         <div class="lib-empty" id="lib-empty">
           <b id="lib-empty-title">Rien d’enregistré pour l’instant</b>
@@ -327,6 +365,14 @@
             <button class="btn primary" type="submit">Créer sa clé</button>
             <p>Il trouve son identifiant dans Réglages, « Accès admin ». Envoie-lui ensuite la clé : elle ne marche que chez lui.</p>
           </form>
+          <h2 class="section-title">Message à tous les utilisateurs</h2>
+          <form class="panel-card admin-form" id="announce-form">
+            <label class="field"><span>Message</span><textarea id="an-text" maxlength="280" rows="3" placeholder="Exemple : une mise à jour arrive ce soir !"></textarea></label>
+            <div class="announce-actions"><span class="num" id="an-count">0 / 280</span><button class="btn ghost" id="an-clear" type="button">Retirer le message</button><button class="btn primary" type="submit">Envoyer à tous</button></div>
+            <p>Il s’affiche en haut de Konvert chez tout le monde, une seule fois.</p>
+          </form>
+          <h2 class="section-title">Signalements <span class="count mono" id="rp-count" hidden>0</span></h2>
+          <div class="panel-card rows" id="report-list"><p class="admin-note">Aucun signalement</p></div>
           <h2 class="section-title">Admins</h2>
           <div class="panel-card rows" id="admin-list"></div>
           <p class="admin-note out">Une clé envoyée reste valable jusqu’à sa date de fin, même si tu retires la personne de la liste.</p>
@@ -506,6 +552,24 @@
             <div class="row-text"><b>Astuces de Konverto</b><span>Konverto sort de temps en temps du bas de l’écran pour donner un conseil</span></div>
             <input type="checkbox" class="switch" id="set-tips" />
           </label>
+          <div class="row">
+            <div class="row-text"><b>Téléchargements en même temps</b><span>Les autres attendent leur tour dans la file</span></div>
+            <div class="select"><select id="set-parallel">
+              <option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="5">5</option>
+            </select><svg class="ic sm"><use href="#i-chevron"/></svg></div>
+          </div>
+          <div class="row">
+            <div class="row-text"><b>Vitesse maximale</b><span>Pour ne pas ralentir le reste de ta connexion</span></div>
+            <div class="select"><select id="set-rate">
+              <option value="">Sans limite</option><option value="500K">0,5 Mo/s</option><option value="1M">1 Mo/s</option><option value="2M">2 Mo/s</option><option value="5M">5 Mo/s</option><option value="10M">10 Mo/s</option>
+            </select><svg class="ic sm"><use href="#i-chevron"/></svg></div>
+          </div>
+          <div class="row">
+            <div class="row-text"><b>Nom des fichiers</b><span>Quand tu ne donnes pas de nom toi-même</span></div>
+            <div class="select"><select id="set-name">
+              <option value="title-id">Titre [identifiant]</option><option value="title">Titre</option><option value="artist-title">Artiste - Titre</option><option value="channel-title">Chaîne - Titre</option><option value="date-title">Date Titre</option>
+            </select><svg class="ic sm"><use href="#i-chevron"/></svg></div>
+          </div>
           <label class="row">
             <div class="row-text"><b>Conversions à côté de l’original</b><span>Sinon dans le dossier des téléchargements</span></div>
             <input type="checkbox" class="switch" id="set-next" />
@@ -605,13 +669,14 @@
           <button class="tip-close" id="tip-close" type="button" aria-label="Masquer les astuces" title="Masquer les astuces"><svg class="ic sm"><use href="#i-x"/></svg></button>
         </div>
       </div>
-      <img class="tip-ghost" src="img/peek.webp" alt="" />
+      <div class="tip-ghost"><img src="img/peek.webp" alt="" /><svg class="outfit" id="tip-outfit" viewBox="0 0 352 288" aria-hidden="true"></svg></div>
     </div>
 
     <!-- Activité -->
     <aside class="activity">
       <div class="activity-head">
         <h2>Activité <span class="count mono" id="count" hidden>0</span></h2>
+        <button class="icon-btn" id="compact-btn" type="button" title="Mode compact : petite fenêtre toujours devant" aria-pressed="false"><svg class="ic sm"><use href="#i-pip"/></svg></button>
         <button class="btn ghost xs" id="clear-done" type="button" disabled>Effacer</button>
       </div>
       <ul id="jobs" class="jobs"></ul>
@@ -782,6 +847,21 @@
       <div class="modal-foot">
         <button class="btn ghost" id="news-help" type="button">Voir l’aide</button>
         <button class="btn primary" id="news-ok" type="button">C’est parti</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal" id="pl-modal" hidden>
+    <div class="modal-card pl-card" role="dialog" aria-modal="true" aria-labelledby="pl-title">
+      <div class="modal-head">
+        <div><span class="news-kicker" id="pl-count"></span><h2 id="pl-title">Playlist</h2></div>
+        <button class="icon-btn" id="pl-close" type="button" title="Fermer"><svg class="ic"><use href="#i-x"/></svg></button>
+      </div>
+      <label class="pl-all"><input type="checkbox" id="pl-all" checked /> Tout sélectionner</label>
+      <ul class="pl-list" id="pl-list"></ul>
+      <div class="modal-foot">
+        <button class="btn ghost" id="pl-cancel" type="button">Annuler</button>
+        <button class="btn primary" id="pl-ok" type="button">Télécharger</button>
       </div>
     </div>
   </div>

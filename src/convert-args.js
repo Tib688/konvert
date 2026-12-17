@@ -10,7 +10,11 @@ function parseTime(t) {
 
 // Lit ce que ffmpeg dit d'un fichier (« ffmpeg -i ») : codecs, fréquence, canaux
 function parseProbe(text) {
-  const info = { vcodec: null, acodec: null, rate: 0, channels: 0 };
+  const info = { vcodec: null, acodec: null, rate: 0, channels: 0, duration: 0, still: false };
+  const d = /Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/.exec(text);
+  if (d) info.duration = +d[1] * 3600 + +d[2] * 60 + +d[3];
+  // Une image fixe (photo, capture) plutôt qu'une vidéo
+  info.still = /Input #0, (png_pipe|jpeg_pipe|webp_pipe|bmp_pipe|tiff_pipe|image2)/.test(text);
   for (const line of String(text).split(/\r?\n/)) {
     const v = /Stream #\S+.*?: Video: (\w+)/.exec(line);
     if (v && !info.vcodec && !/attached pic/.test(line)) info.vcodec = v[1];
@@ -144,6 +148,14 @@ function buildConvertArgs(o, output, src = {}, env = {}, ctx = 'cv') {
   if (o.cover) args.push('-i', o.cover);
   if (end && end > (start || 0)) args.push('-t', String(end - (start || 0)));
 
+  // Cadrage : on garde le centre de l'image au format voulu
+  const CROPS = {
+    '1:1': "crop='min(iw,ih)':'min(iw,ih)'",
+    '9:16': "crop='min(iw,trunc(ih*9/16))':'min(ih,trunc(iw*16/9))'",
+    '16:9': "crop='min(iw,trunc(ih*16/9))':'min(ih,trunc(iw*9/16))'",
+    '4:5': "crop='min(iw,trunc(ih*4/5))':'min(ih,trunc(iw*5/4))'",
+  };
+  const crop = CROPS[o.crop] || null;
   const width = parseInt(opt.width, 10);
   const byWidth = width > 0 ? `scale=${width}:-2:flags=lanczos` : null;
   const byHeight = opt.height && opt.height !== 'auto' ? `scale=-2:'min(ih,${opt.height})':flags=lanczos` : null;
@@ -152,7 +164,7 @@ function buildConvertArgs(o, output, src = {}, env = {}, ctx = 'cv') {
 
   switch (o.format) {
     case 'gif': {
-      const chain = [`fps=${opt.cvfps || 15}`, byWidth].filter(Boolean).join(',');
+      const chain = [`fps=${opt.cvfps || 15}`, crop, byWidth].filter(Boolean).join(',');
       const dither = opt.dither === 'bayer' ? 'bayer:bayer_scale=5' : opt.dither;
       args.push('-filter_complex',
         `[0:v]${chain},split[a][b];[a]palettegen=max_colors=${opt.colors}:stats_mode=diff[p];[b][p]paletteuse=dither=${dither}:diff_mode=rectangle`,
@@ -160,7 +172,18 @@ function buildConvertArgs(o, output, src = {}, env = {}, ctx = 'cv') {
       break;
     }
     case 'webp':
-      args.push('-vf', [`fps=${opt.cvfps || 15}`, byWidth].filter(Boolean).join(','), '-c:v', 'libwebp_anim');
+      // Photo : une seule image .webp, pas une animation
+      if (src.still) {
+        args.push('-frames:v', '1');
+        // 480 px est la largeur prévue pour les animations : une photo garde sa taille
+        const f = [crop, width && width !== 480 ? byWidth : null].filter(Boolean);
+        if (f.length) args.push('-vf', f.join(','));
+        args.push('-c:v', 'libwebp');
+        if (opt.imgq === 'lossless') args.push('-lossless', '1');
+        else args.push('-q:v', opt.imgq);
+        break;
+      }
+      args.push('-vf', [`fps=${opt.cvfps || 15}`, crop, byWidth].filter(Boolean).join(','), '-c:v', 'libwebp_anim');
       if (opt.imgq === 'lossless') args.push('-lossless', '1');
       else args.push('-q:v', opt.imgq);
       args.push('-loop', opt.loop === 'once' ? '1' : '0', '-an');
@@ -170,20 +193,33 @@ function buildConvertArgs(o, output, src = {}, env = {}, ctx = 'cv') {
     case 'mkv':
     case 'webm':
     case 'avi': {
-      const codec = o.format === 'avi' ? 'mpeg4' : opt.codec;
+      const target = parseFloat(o.targetMB) > 0 && src.duration > 0 ? parseFloat(o.targetMB) : 0;
+      // Taille maximale ou cadrage : il faut réencoder l'image
+      const codec = o.format === 'avi' ? 'mpeg4' : (target || crop) && (opt.codec === 'copy' || /^prores/.test(opt.codec)) ? 'h264' : opt.codec;
       // Téléchargement déjà au bon codec : on copie l'image au lieu de la réencoder
-      const copyVideo = codec === 'copy' || (ctx === 'dl' && src.vcodec && FFNAME[codec] === src.vcodec);
+      const copyVideo = !crop && !target && (codec === 'copy' || (ctx === 'dl' && src.vcodec && FFNAME[codec] === src.vcodec));
       args.push('-map', '0:v:0', '-map', '0:a:0?');
       if (copyVideo) args.push('-c:v', 'copy');
       else if (codec === 'mpeg4') args.push('-c:v', 'mpeg4', '-q:v', String({ max: 2, high: 3, medium: 5, low: 9 }[opt.quality]), '-pix_fmt', 'yuv420p');
-      else args.push(...videoArgs(codec, opt, env));
+      else if (target) {
+        // Débit calculé pour tenir dans la taille voulue (avec une petite marge)
+        const audioKb = opt.sound === 'none' ? 0 : 96;
+        const videoKb = Math.max(80, Math.floor((target * 8192 * 0.92) / src.duration - audioKb));
+        const va = videoArgs(codec, opt, env);
+        const i = va.indexOf('-crf');
+        if (i >= 0) va.splice(i, 2);
+        const b = va.indexOf('-b:v');
+        if (b >= 0) va.splice(b, 2);
+        args.push(...va, '-b:v', `${videoKb}k`, '-maxrate', `${Math.round(videoKb * 1.3)}k`, '-bufsize', `${videoKb * 2}k`);
+        o.forceAudioKb = audioKb;
+      } else args.push(...videoArgs(codec, opt, env));
       if (codec === 'h265' || (copyVideo && src.vcodec === 'hevc')) if (o.format !== 'mkv') args.push('-tag:v', 'hvc1');
       if (!copyVideo) {
-        const f = [opt.cvfps && opt.cvfps !== 'auto' ? `fps=${opt.cvfps}` : null, byHeight || even].filter(Boolean);
+        const f = [opt.cvfps && opt.cvfps !== 'auto' ? `fps=${opt.cvfps}` : null, crop, byHeight, even].filter(Boolean);
         args.push('-vf', f.join(','));
       }
       const okAudio = { webm: ['opus', 'vorbis'], mov: ['aac', 'alac', 'mp3'] }[o.format] || [];
-      const kb = `${parseInt(opt.sound, 10) || 192}k`;
+      const kb = `${o.forceAudioKb || parseInt(opt.sound, 10) || 192}k`;
       if (codec === 'copy') args.push('-c:a', 'copy');
       else if (opt.sound === 'none') args.push('-an');
       else if (ctx === 'dl' && okAudio.includes(src.acodec)) args.push('-c:a', 'copy');
@@ -208,7 +244,7 @@ function buildConvertArgs(o, output, src = {}, env = {}, ctx = 'cv') {
     case 'jpg':
     case 'png':
       args.push('-frames:v', '1', '-update', '1');
-      if (byWidth) args.push('-vf', byWidth);
+      if (crop || byWidth) args.push('-vf', [crop, byWidth].filter(Boolean).join(','));
       if (o.format === 'jpg') args.push('-q:v', opt.imgq, '-qmin', '1');
       break;
     default:

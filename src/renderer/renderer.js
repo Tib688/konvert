@@ -263,7 +263,58 @@
   });
   $('#download-btn').addEventListener('click', startDownloads);
 
-  function startDownloads() {
+  // Playlist : on montre les vidéos et on garde celles qui sont cochées
+  async function choosePlaylist(url) {
+    const m = $('#pl-modal');
+    $('#pl-title').textContent = 'Lecture de la playlist…';
+    $('#pl-count').textContent = '';
+    $('#pl-list').replaceChildren();
+    $('#pl-ok').disabled = true;
+    m.hidden = false;
+    m.classList.remove('leaving');
+    const r = await k.playlist(url);
+    if (m.hidden) return null;
+    if (r.error || !r.entries?.length) {
+      closePl();
+      toast(r.error || 'Aucune vidéo trouvée dans cette playlist', 'err');
+      return null;
+    }
+    $('#pl-title').textContent = r.title || 'Playlist';
+    $('#pl-list').replaceChildren(...r.entries.map((e) => {
+      const li = document.createElement('li');
+      li.innerHTML = '<label><input type="checkbox" checked /><span class="num"></span><b></b><em class="num"></em></label>';
+      li.dataset.n = e.n;
+      $('span', li).textContent = e.n;
+      $('b', li).textContent = e.title;
+      $('em', li).textContent = e.duration ? `${Math.floor(e.duration / 60)}:${String(Math.round(e.duration % 60)).padStart(2, '0')}` : '';
+      return li;
+    }));
+    const count = () => {
+      const n = $$('#pl-list input:checked').length;
+      $('#pl-count').textContent = `${n} sur ${r.entries.length} vidéos`;
+      $('#pl-ok').disabled = !n;
+      $('#pl-all').checked = n === r.entries.length;
+    };
+    count();
+    $('#pl-list').onchange = count;
+    $('#pl-all').onchange = (e) => { $$('#pl-list input').forEach((i) => (i.checked = e.target.checked)); count(); };
+    return new Promise((resolve) => {
+      $('#pl-ok').onclick = () => {
+        const picked = $$('#pl-list li').filter((li) => $('input', li).checked).map((li) => li.dataset.n);
+        closePl();
+        resolve(picked.length === r.entries.length ? '' : picked.join(','));
+      };
+      $('#pl-cancel').onclick = $('#pl-close').onclick = () => { closePl(); resolve(null); };
+    });
+  }
+  function closePl() {
+    const m = $('#pl-modal');
+    if (m.hidden) return;
+    m.classList.add('leaving');
+    setTimeout(() => { m.hidden = true; m.classList.remove('leaving'); }, 150);
+  }
+
+  async function startDownloads() {
     const urls = parseUrls(urlInput.value);
     if (!urls.length) {
       const c = $('#composer');
@@ -275,6 +326,11 @@
       return;
     }
     const baseName = $('#dl-name').value.trim();
+    let playlistItems = '';
+    if ($('#dl-playlist').checked && urls.length === 1) {
+      playlistItems = await choosePlaylist(urls[0]);
+      if (playlistItems === null) return;
+    }
     urls.forEach((url, i) => {
       k.download({
         url,
@@ -286,6 +342,8 @@
         noWatermark: isTikTok(url) && !!optionsOf('dl', dlFormat).nowm,
         metadata: $('#dl-meta').checked,
         playlist: $('#dl-playlist').checked,
+        playlistItems,
+        subsFile: $('#dl-subs-file').checked,
       });
     });
     urlInput.value = '';
@@ -308,11 +366,35 @@
     })
   );
 
+  // Préréglages : le bon format, la bonne taille et le bon cadrage en un clic
+  const PRESETS = {
+    discord: { format: 'mp4', target: '10', crop: '' },
+    whatsapp: { format: 'mp4', target: '16', crop: '' },
+    instagram: { format: 'mp4', target: '', crop: '4:5' },
+    tiktok: { format: 'mp4', target: '', crop: '9:16' },
+    sound: { format: 'mp3', target: '', crop: '' },
+    gif: { format: 'gif', target: '', crop: '' },
+  };
+  $$('#cv-presets button').forEach((b) => b.addEventListener('click', () => {
+    const p = PRESETS[b.dataset.preset];
+    $(`#cv-format button[data-v="${p.format}"]`).click();
+    $('#cv-target').value = p.target;
+    $('#cv-crop').value = p.crop;
+    $$('#cv-presets button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+    toast(`Préréglage ${$('b', b).textContent} choisi`);
+  }));
+  const unpreset = () => $$('#cv-presets button').forEach((x) => x.setAttribute('aria-pressed', 'false'));
+  $('#cv-target').addEventListener('change', unpreset);
+  $('#cv-crop').addEventListener('change', unpreset);
+
   function updateConvertOptions() {
     const still = FORMATS[cvFormat].group === 'still';
     $('#cv-clip-label').textContent = still ? 'Instant capturé' : 'Passage';
     $('#cv-clip-hint').textContent = still ? 'Le moment de la vidéo à garder en image, par exemple 0:12' : 'Ne garder qu’une partie, par exemple de 0:05 à 0:12';
     $('#cv-clip-to').hidden = $('#cv-end').hidden = still;
+    const kind = FORMATS[cvFormat].kind;
+    $('#cv-crop-row').hidden = kind === 'audio';
+    $('#cv-target-row').hidden = kind !== 'video' || cvFormat === 'avi';
     $('#cv-name-ext').textContent = `.${cvFormat}`;
     $('#cv-name').placeholder = files.length > 1 ? 'Nom 1, nom 2…' : 'Nom d’origine';
 
@@ -370,6 +452,26 @@
 
   $('#dropzone').addEventListener('click', async () => addFiles(await k.chooseFiles()));
 
+  // Fichiers lâchés sur l'icône de Konvert : direction Convertir
+  const openFromIcon = (paths) => {
+    if (!paths?.length) return;
+    if (document.body.classList.contains('compact')) toggleCompact(false);
+    showView('convert');
+    addFiles(paths);
+  };
+  k.onOpenFiles(openFromIcon);
+  setTimeout(() => k.openFilesReady().then(openFromIcon), 300);
+
+  // Mode compact : le lien et l'activité, dans une petite fenêtre toujours devant
+  async function toggleCompact(on) {
+    document.body.classList.toggle('compact', on);
+    $('#compact-btn').setAttribute('aria-pressed', String(on));
+    $('#compact-btn').title = on ? 'Revenir à la grande fenêtre' : 'Mode compact : petite fenêtre toujours devant';
+    if (on) showView('download');
+    await k.compact(on);
+  }
+  $('#compact-btn').addEventListener('click', () => toggleCompact(!document.body.classList.contains('compact')));
+
   $('#convert-btn').addEventListener('click', () => {
     if (!files.length) return;
     const baseName = $('#cv-name').value.trim();
@@ -381,6 +483,8 @@
         options: { ...optionsOf('cv', cvFormat) },
         start: $('#cv-start').value,
         end: FORMATS[cvFormat].group === 'still' ? '' : $('#cv-end').value,
+        crop: FORMATS[cvFormat].kind === 'audio' ? '' : $('#cv-crop').value,
+        targetMB: FORMATS[cvFormat].kind === 'video' ? $('#cv-target').value : '',
       });
     });
     $('#cv-name').value = '';
@@ -432,7 +536,7 @@
 
   const jobEls = new Map();
   const jobState = new Map();
-  const ACTIVE = ['preparing', 'running', 'processing'];
+  const ACTIVE = ['queued', 'preparing', 'running', 'processing', 'paused'];
   const FINISHED = ['done', 'error', 'cancelled'];
   const FORMAT_ICON = { mp4: 'film', mov: 'film', webm: 'film', mkv: 'film', avi: 'film', gif: 'image', webp: 'image', jpg: 'image', png: 'image' };
   const STATUS_TEXT = { preparing: 'Préparation…', running: 'En cours…', processing: 'Finalisation…', done: 'Terminé', error: 'Échec', cancelled: 'Annulé' };
@@ -440,6 +544,7 @@
   function createJobEl(id) {
     const li = document.createElement('li');
     li.className = 'job';
+    li.dataset.id = id;
     li.innerHTML = `
       <div class="job-top">
         <div class="thumb"></div>
@@ -542,11 +647,22 @@
         actions.append(b);
         return b;
       };
+      if (s.kind === 'download' && s.status === 'running') add('pause', 'Mettre en pause', () => k.pause(id));
+      if (s.status === 'paused') add('play', 'Reprendre', () => k.resume(id));
       if (active) add('x', 'Annuler', () => k.cancel(id));
       if (s.status === 'done' && s.file) {
         add('pencil', 'Renommer', () => startRename(id));
         add('bookmark', kept ? 'Dans la bibliothèque' : 'Garder dans la bibliothèque', () => keep(s)).classList.toggle('on', kept);
         add('folder', 'Afficher dans le dossier', () => run(k.showItem(s.file)));
+      }
+      if (s.status === 'error' && s.kind !== 'convert' && s.source?.url && !s.reported) {
+        add('flag', 'Ça ne marche pas : prévenir l’équipe', async () => {
+          const r = await k.report({ url: s.source.url, error: s.error || '' });
+          if (r.error) return toast(r.error, 'err');
+          s.reported = true;
+          renderJob(id);
+          toast('Merci ! Le lien a été envoyé à l’équipe Konvert.', 'ok');
+        });
       }
       if ((s.status === 'error' || s.status === 'cancelled') && s.source) {
         add('retry', 'Réessayer', () => {
@@ -587,7 +703,16 @@
     const pct = known ? `${Math.floor(s.percent)}\u00a0%` : '';
     const join = (...a) => a.filter(Boolean).join(' · ');
     const multi = s.item > 1 || s.source?.playlist ? `Vidéo ${s.item || 1} · ` : '';
-    if (s.status === 'done') return { line: 'Prêt', num: nice.size(s.size), meta: '' };
+    if (s.status === 'done') {
+      // Conversion : la taille avant et après, pour voir le gain
+      if (s.kind === 'convert' && s.inputSize && s.size) {
+        const diff = Math.round((1 - s.size / s.inputSize) * 100);
+        return { line: 'Prêt', num: `${nice.size(s.inputSize)} → ${nice.size(s.size)}${diff ? ` (${diff > 0 ? '−' : '+'}${Math.abs(diff)} %)` : ''}`, meta: '' };
+      }
+      return { line: s.count > 1 ? `Prêt · ${s.count} fichiers` : 'Prêt', num: nice.size(s.size), meta: '' };
+    }
+    if (s.status === 'queued') return { line: 'Dans la file, en attente de son tour…', meta: 'En attente' };
+    if (s.status === 'paused') return { line: 'En pause. Reprends quand tu veux, rien n’est perdu.', meta: 'En pause' };
     if (s.status === 'error') return { line: '', meta: 'Échec' };
     if (s.status === 'cancelled') return { line: '', meta: 'Annulé' };
     if (s.kind === 'convert') {
@@ -816,6 +941,25 @@
     if (currentView === 'profile') renderLibrary();
   }
   let libFilter = 'all';
+  $('#lib-q').addEventListener('input', () => renderLibrary());
+
+  // Statistiques perso, sous la bio du profil
+  function renderStats(st) {
+    const box = $('#my-stats');
+    if (!st || !(st.downloads || st.conversions)) { box.hidden = true; return; }
+    const top = Object.entries(st.formats || {}).sort((a, b) => b[1] - a[1])[0];
+    box.hidden = false;
+    box.innerHTML = '<span><b class="num"></b> téléchargements</span><span><b class="num"></b> conversions</span><span><b class="num"></b> au total</span><span class="st-top"></span>';
+    const b = $$('b', box);
+    b[0].textContent = st.downloads || 0;
+    b[1].textContent = st.conversions || 0;
+    b[2].textContent = nice.size(st.bytes || 0) || '0 Ko';
+    $('.st-top', box).textContent = top ? `Format préféré : .${top[0]}` : '';
+    // Tenues de Konverto débloquées
+    renderOutfits?.(st);
+  }
+  k.stats().then(renderStats);
+  k.onStats(renderStats);
   function renderLibrary() {
     const list = $('#library');
     const counts = { video: 0, audio: 0, image: 0 };
@@ -824,14 +968,18 @@
     $('#st-video').textContent = counts.video;
     $('#st-audio').textContent = counts.audio;
     $('#st-image').textContent = counts.image;
-    const shown = library.filter((it) => libFilter === 'all' || (kindOf(it.format) || it.kind) === libFilter);
+    const q = ($('#lib-q').value || '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    const shown = library
+      .filter((it) => libFilter === 'all' || (libFilter === 'fav' ? it.fav : (kindOf(it.format) || it.kind) === libFilter))
+      .filter((it) => !q || `${baseName(it.file)} ${it.title || ''} ${it.format}`.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').includes(q))
+      .sort((a, b) => (b.fav ? 1 : 0) - (a.fav ? 1 : 0));
     $('#lib-empty').hidden = shown.length > 0;
-    $('#lib-empty-title').textContent = { all: 'Rien d’enregistré pour l’instant', video: 'Aucune vidéo enregistrée', audio: 'Aucun son enregistré', image: 'Aucune image enregistrée' }[libFilter];
+    $('#lib-empty-title').textContent = q ? `Rien ne correspond à « ${$('#lib-q').value.trim()} »` : { all: 'Rien d’enregistré pour l’instant', video: 'Aucune vidéo enregistrée', audio: 'Aucun son enregistré', image: 'Aucune image enregistrée', fav: 'Aucun favori : touche l’étoile d’un fichier' }[libFilter];
     list.hidden = shown.length === 0;
     const existing = new Map($$('.lib-item', list).map((li) => [li.dataset.id, li]));
     shown.forEach((it, idx) => {
       let li = existing.get(it.id);
-      if (li && li.dataset.file === it.file) {
+      if (li && li.dataset.file === it.file && li.dataset.fav === String(!!it.fav)) {
         existing.delete(it.id);
         if (list.children[idx] !== li) list.insertBefore(li, list.children[idx] || null);
         return;
@@ -843,9 +991,14 @@
       li.dataset.id = it.id;
       li.dataset.file = it.file;
       li.dataset.kind = kindOf(it.format) || it.kind || '';
+      li.dataset.fav = String(!!it.fav);
       li.innerHTML = `<button class="lib-thumb" type="button">${formatArt(it.format, 'ic lg')}</button>
         <span class="lib-ext mono"></span>
-        <button class="lib-remove" type="button" title="Retirer du profil">${icon('trash', 'ic sm')}</button>
+        <div class="lib-tools">
+          <button class="lib-fav${it.fav ? ' on' : ''}" type="button" title="${it.fav ? 'Retirer des favoris' : 'Ajouter aux favoris'}">${icon('star', 'ic sm')}</button>
+          ${it.sourceUrl ? `<button class="lib-again" type="button" title="Re-télécharger ce lien">${icon('retry', 'ic sm')}</button>` : ''}
+          <button class="lib-remove" type="button" title="Retirer du profil">${icon('trash', 'ic sm')}</button>
+        </div>
         <div class="lib-info"><span class="lib-title"></span></div>`;
       $('.lib-title', li).textContent = baseName(it.file);
       $('.lib-title', li).title = it.exists ? it.file : 'Fichier introuvable';
@@ -859,6 +1012,17 @@
       };
       if (it.exists) (it.kind === 'image' ? Promise.resolve(it.url) : k.thumb(it.file)).then((u) => setImg(u || it.thumbnail));
       $('.lib-thumb', li).addEventListener('click', () => it.exists ? openPreview(it) : toast('Fichier introuvable : il a peut-être été déplacé ou supprimé.', 'err'));
+      $('.lib-fav', li).addEventListener('click', async () => {
+        library = await k.libraryFav(it.id);
+        afterLibraryChange();
+      });
+      $('.lib-again', li)?.addEventListener('click', () => {
+        urlInput.value = it.sourceUrl;
+        showView('download');
+        updateDownloadOptions();
+        urlInput.focus();
+        toast('Lien remis dans la barre : choisis le format puis Entrée');
+      });
       $('.lib-remove', li).addEventListener('click', async () => {
         library = await k.libraryRemove(it.id);
         afterLibraryChange();
@@ -1033,12 +1197,18 @@
 
   /* ---------- Réglages ---------- */
 
+  let settingsCache = {};
   async function loadSettings() {
     const s = await k.getSettings();
+    settingsCache = s;
+    renderOutfits(myStats);
     $('#out-dir').textContent = s.outputDir;
     $('#set-next').checked = s.convertNextToSource;
     $('#set-cookies').value = s.cookiesBrowser || '';
     $('#set-notify').checked = s.notify !== false;
+    $('#set-parallel').value = String(s.parallel || 2);
+    $('#set-rate').value = s.rateLimit || '';
+    $('#set-name').value = s.nameTemplate || 'title-id';
     $('#set-tips').checked = tipsOn = s.tips !== false;
     checkNews(s);
     for (const key of Object.keys(formatOptions)) delete formatOptions[key];
@@ -1061,6 +1231,9 @@
   $('#open-out').addEventListener('click', () => run(k.openOutput()));
   $('#open-out-2').addEventListener('click', () => run(k.openOutput()));
   $('#set-notify').addEventListener('change', (e) => k.setSettings({ notify: e.target.checked }));
+  $('#set-parallel').addEventListener('change', (e) => k.setSettings({ parallel: e.target.value }));
+  $('#set-rate').addEventListener('change', (e) => k.setSettings({ rateLimit: e.target.value }));
+  $('#set-name').addEventListener('change', (e) => k.setSettings({ nameTemplate: e.target.value }));
   $('#set-tips').addEventListener('change', (e) => {
     tipsOn = e.target.checked;
     k.setSettings({ tips: tipsOn });
@@ -1274,6 +1447,8 @@
     tipIndex[view] = next ? (tipIndex[view] + 1) % list.length : Math.floor(Math.random() * list.length);
     $('#tip-text').textContent = list[tipIndex[view]];
     $('#tip').dataset.view = view;
+    $('#tip').dataset.mood = '';
+    $('#tip-next').hidden = false;
     $('#tip').hidden = false;
     clearTimeout(tipLeave);
     tipLeave = setTimeout(() => { if (!$('#tip').matches(':hover')) hideTip(); }, 14000);
@@ -1288,6 +1463,78 @@
       showTip(view);
     }, 1400);
   }
+  // Konverto réagit : content quand un gros téléchargement finit, inquiet en cas d'erreur
+  const CHEERS = ['Et voilà, c’est prêt !', 'Bien joué, tout est arrivé.', 'Livraison terminée !', 'Hop, c’est dans ton dossier.'];
+  const WORRIES = ['Oups, ça n’a pas marché. Le message sur la carte dit pourquoi.', 'Aïe, un souci. Tu peux réessayer avec le bouton de la carte.'];
+  let doneCount = 0;
+  function reactKonverto(mood, text) {
+    if (!tipsOn || authOpen() || touring() || !['download', 'convert'].includes(currentView)) return;
+    clearTimeout(tipTimer);
+    const dock = $('#tip');
+    dock.dataset.view = currentView;
+    dock.dataset.mood = mood;
+    $('#tip-text').textContent = text;
+    $('#tip-next').hidden = true;
+    dock.hidden = false;
+    clearTimeout(tipLeave);
+    tipLeave = setTimeout(() => { if (!dock.matches(':hover')) hideTip(); }, 6000);
+  }
+  k.onJob((d) => {
+    if (d.status === 'done') {
+      doneCount += 1;
+      const big = (d.size || 0) > 150e6 || (d.count || 0) > 1;
+      if (big || doneCount === 1 || doneCount % 5 === 0) reactKonverto('joy', d.count > 1 ? `${d.count} fichiers d’un coup, bravo !` : CHEERS[doneCount % CHEERS.length]);
+    } else if (d.status === 'error') reactKonverto('worried', WORRIES[Math.floor(Math.random() * WORRIES.length)]);
+  });
+
+  /* ---------- Tenues de Konverto, débloquées en utilisant Konvert ---------- */
+  const OUTFITS = [
+    { id: '', name: 'Aucune', need: () => true, hint: '' },
+    { id: 'cap', name: 'Casquette', need: (s) => s.downloads >= 10, hint: '10 téléchargements' },
+    { id: 'glasses', name: 'Lunettes', need: (s) => s.conversions >= 10, hint: '10 conversions' },
+    { id: 'bow', name: 'Nœud papillon', need: (s) => s.downloads + s.conversions >= 50, hint: '50 fichiers' },
+    { id: 'crown', name: 'Couronne', need: (s) => s.downloads + s.conversions >= 200 || profile.role === 'owner', hint: '200 fichiers' },
+    { id: 'santa', name: 'Bonnet de Noël', need: () => new Date().getMonth() === 11, hint: 'En décembre' },
+    { id: 'witch', name: 'Chapeau de sorcière', need: () => new Date().getMonth() === 9, hint: 'En octobre' },
+  ];
+  const OUTFIT_SVG = {
+    cap: '<path d="M118 112c2-34 30-52 64-52s62 18 64 52z" fill="#e5484d"/><path d="M170 108h112c6 0 6 10 0 10H170z" fill="#c13a3f"/><circle cx="182" cy="60" r="6" fill="#c13a3f"/>',
+    glasses: '<rect x="116" y="148" width="52" height="38" rx="12" fill="#15161a"/><rect x="176" y="148" width="52" height="38" rx="12" fill="#15161a"/><path d="M166 160h12" stroke="#15161a" stroke-width="6"/><path d="M126 156l14 0" stroke="#fff" stroke-opacity=".35" stroke-width="4" stroke-linecap="round"/>',
+    bow: '<path d="M182 252l-30-16v32zM182 252l30-16v32z" fill="#7c5cff"/><circle cx="182" cy="252" r="8" fill="#5b3fd6"/>',
+    crown: '<path d="M140 104l-6-44 26 22 22-30 22 30 26-22-6 44z" fill="#f5c542" stroke="#d9a520" stroke-width="3" stroke-linejoin="round"/><circle cx="182" cy="90" r="6" fill="#e5484d"/>',
+    santa: '<path d="M124 108c10-40 50-58 92-44 22 8 40 22 56 46l-18 6c-12-14-26-24-40-28z" fill="#e5484d"/><rect x="116" y="100" width="134" height="20" rx="10" fill="#fff"/><circle cx="270" cy="114" r="12" fill="#fff"/>',
+    witch: '<path d="M110 112h144c8 0 8 10 0 10H110c-8 0-8-10 0-10z" fill="#2b2140"/><path d="M140 114c10-30 22-60 60-84-6 26-6 56 20 84z" fill="#3a2d58"/><rect x="146" y="102" width="70" height="10" fill="#7c5cff"/>',
+  };
+  let myStats = { downloads: 0, conversions: 0 };
+  function paintOutfit() {
+    const id = settingsCache?.outfit || '';
+    const o = OUTFITS.find((x) => x.id === id);
+    $('#tip-outfit').innerHTML = o && o.need(myStats) ? OUTFIT_SVG[id] || '' : '';
+  }
+  function renderOutfits(st) {
+    myStats = { downloads: 0, conversions: 0, ...st };
+    const cur = settingsCache?.outfit || '';
+    $('#outfit-list').replaceChildren(...OUTFITS.map((o) => {
+      const ok = o.need(myStats);
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'outfit-btn';
+      b.disabled = !ok;
+      b.setAttribute('aria-pressed', String(o.id === cur));
+      b.title = ok ? o.name : `À débloquer : ${o.hint}`;
+      b.innerHTML = `<svg viewBox="0 0 352 288" aria-hidden="true"><image href="img/peek.webp" width="352" height="288"/>${OUTFIT_SVG[o.id] || ''}</svg><span></span>`;
+      $('span', b).textContent = ok ? o.name : o.hint;
+      b.addEventListener('click', () => {
+        settingsCache = { ...settingsCache, outfit: o.id };
+        k.setSettings({ outfit: o.id });
+        renderOutfits(myStats);
+        toast(o.id ? `Konverto porte : ${o.name.toLowerCase()}` : 'Konverto sans tenue');
+      });
+      return b;
+    }));
+    paintOutfit();
+  }
+
   $('#tip-next').addEventListener('click', () => showTip($('#tip').dataset.view, true));
   $('#tip-close').addEventListener('click', () => {
     tipsClosed = true;
@@ -1934,11 +2181,68 @@
       return row;
     }));
   }
+  async function loadReports() {
+    const r = await k.reports();
+    const box = $('#report-list');
+    if (r.error) { box.innerHTML = '<p class="admin-note"></p>'; $('p', box).textContent = r.error; return; }
+    $('#rp-count').hidden = !r.reports.length;
+    $('#rp-count').textContent = r.reports.length;
+    if (!r.reports.length) { box.innerHTML = '<p class="admin-note">Aucun signalement</p>'; return; }
+    box.replaceChildren(...r.reports.map((it) => {
+      const row = document.createElement('div');
+      row.className = 'row report';
+      row.innerHTML = `<div class="row-text"><b class="mono"></b><span></span></div><button class="icon-btn" type="button" title="Ouvrir le lien">${icon('link', 'ic sm')}</button><button class="icon-btn" type="button" title="Traité, retirer">${icon('check', 'ic sm')}</button>`;
+      $('b', row).textContent = it.url;
+      $('span', row).textContent = `${it.error || 'Sans message'} · ${it.pseudo ? `@${it.pseudo}` : 'anonyme'} · ${it.os} ${it.version} · ${it.at ? new Date(it.at).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) : ''}`;
+      const [open, done] = $$('button', row);
+      open.addEventListener('click', () => k.openLink(it.url));
+      done.addEventListener('click', async () => {
+        const d = await k.reportDelete(it.id);
+        if (d.error) return toast(d.error, 'err');
+        loadReports();
+      });
+      return row;
+    }));
+  }
+  $('#an-text').addEventListener('input', (e) => ($('#an-count').textContent = `${e.target.value.length} / 280`));
+  const sendAnnounce = async (text) => {
+    const r = await k.announceSet(text);
+    if (r.error) return toast(r.error, 'err');
+    toast(text ? 'Message envoyé à tous les utilisateurs' : 'Message retiré', 'ok');
+    if (r.announce) k.setSettings({ seenAnnounce: r.announce.at });
+  };
+  $('#announce-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const t = $('#an-text').value.trim();
+    if (t) sendAnnounce(t);
+  });
+  $('#an-clear').addEventListener('click', () => { $('#an-text').value = ''; $('#an-count').textContent = '0 / 280'; sendAnnounce(''); });
+
+  // Le message de l'équipe, affiché une fois chez chacun
+  let shownAnnounce = 0;
+  async function checkAnnounce() {
+    const a = await k.announceGet();
+    if (!a?.at || a.at === shownAnnounce) return;
+    const s = await k.getSettings();
+    if (s.seenAnnounce === a.at) return;
+    shownAnnounce = a.at;
+    $('#announce-text').textContent = a.text;
+    $('#announce').hidden = false;
+  }
+  $('#announce-close').addEventListener('click', async () => {
+    $('#announce').hidden = true;
+    k.setSettings({ seenAnnounce: shownAnnounce });
+  });
+  setTimeout(checkAnnounce, 2500);
+  setInterval(checkAnnounce, 30 * 60 * 1000);
+
   async function loadAdmin() {
     const owner = profile.role === 'owner';
     $('#admin-people').hidden = !owner;
     loadStats();
     if (!owner) return;
+    loadReports();
+    k.announceGet().then((a) => { if (a && !$('#an-text').value) { $('#an-text').value = a.text; $('#an-count').textContent = `${a.text.length} / 280`; } });
     const r = await k.adminList();
     if (!r.error) renderAdmins(r);
   }

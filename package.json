@@ -41,7 +41,48 @@
         "dmg"
       ],
       "identity": null,
-      "icon": "build/icon.png"
+      "icon": "build/icon.png",
+      "fileAssociations": [
+        {
+          "ext": [
+            "mp4",
+            "mov",
+            "mkv",
+            "webm",
+            "avi",
+            "m4v"
+          ],
+          "name": "Vidéo",
+          "role": "Viewer",
+          "rank": "Alternate"
+        },
+        {
+          "ext": [
+            "mp3",
+            "m4a",
+            "wav",
+            "flac",
+            "ogg",
+            "opus",
+            "aac"
+          ],
+          "name": "Son",
+          "role": "Viewer",
+          "rank": "Alternate"
+        },
+        {
+          "ext": [
+            "gif",
+            "png",
+            "jpg",
+            "jpeg",
+            "webp"
+          ],
+          "name": "Image",
+          "role": "Viewer",
+          "rank": "Alternate"
+        }
+      ]
     },
     "dmg": {
       "artifactName": "Konvert-${version}-mac-${arch}.dmg"
