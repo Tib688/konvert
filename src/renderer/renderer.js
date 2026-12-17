@@ -1699,10 +1699,12 @@
   /* ---------- Nouveautés, une fois après chaque mise à jour ---------- */
 
   const NEWS = {
-    '1.4.6': [
-      ['download', 'Des téléchargements plus clairs', 'Chaque carte montre l’étape en cours : lien, téléchargement, finition. Avec la vitesse, le temps restant et la taille du fichier.'],
-      ['help', 'Une page Aide', 'Des guides en images et les questions fréquentes, avec une recherche. Elle est dans le menu à gauche.'],
-      ['spark', 'Konverto plus discret', 'Fini les grandes images : Konverto sort du bas de l’écran avec une astuce, puis repart.'],
+    '1.5.0': [
+      ['trophy', 'Hall of Fame et défis de la semaine', 'Relève des succès et 3 défis qui changent chaque lundi pour gagner des habits, de l’expérience et des niveaux.'],
+      ['ghost', 'Konverto en 3D', 'Fais-le tourner, chatouille-le et habille-le. Partage-le et regarde celui des autres depuis le profil.'],
+      ['convert', 'Convertir comme tu veux', 'Préréglages Discord, WhatsApp, TikTok… taille maximale, cadrage, vitesse, rotation, son coupé, et une frise pour choisir le passage.'],
+      ['download', 'Télécharger plus facilement', 'File d’attente, pause, choix dans les playlists, sous-titres à part, et une icône dans la barre des menus pour continuer fenêtre fermée.'],
+      ['help', 'Une page Aide', 'Des guides en images et les questions fréquentes, avec une recherche.'],
     ],
   };
   function checkNews(s) {
