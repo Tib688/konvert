@@ -809,6 +809,9 @@ ipcMain.handle('profile:get', () => profileView());
 
 const DATA_DIR = app.getPath('userData');
 function role() {
+  // Le rôle du compte en ligne d'abord, puis l'ancien badge signé et les clés admin de cet ordinateur
+  const r = account.accountRole();
+  if (r) return r;
   if (readBadge(path.join(DATA_DIR, 'badge.json'))) return 'owner';
   return admin.current(DATA_DIR) ? 'admin' : null;
 }

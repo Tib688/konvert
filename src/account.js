@@ -195,10 +195,19 @@ async function completeProfile({ pseudo, birthdate, name }) {
 }
 
 // Après le navigateur : Firebase reçoit le jeton Google, ou le jeton Konvert pour Discord
+// Rôle du compte (owner, admin) : posé seulement depuis la console Firebase, personne ne peut se l'attribuer
+const ROLES = ['owner', 'admin'];
+async function fetchRole(tok) {
+  const r = await getDoc(`roles/${session.uid}`, tok).catch((e) => (e.code === 'OFFLINE' ? undefined : null));
+  if (r !== undefined) session.role = ROLES.includes(r?.role) ? r.role : null;
+}
+const accountRole = () => { load(); return (session && session.role) || null; };
+
 async function afterSocial(r, provider, hints) {
   session = { uid: r.localId, email: r.email || hints.email || '', refreshToken: r.refreshToken, profile: null, provider, hints };
   useTokens(r);
   session.profile = await getDoc(`users/${r.localId}`, idToken);
+  await fetchRole(idToken);
   persist();
   return status();
 }
@@ -249,6 +258,7 @@ async function signIn({ email, password }) {
   session = { uid: r.localId, email: r.email, refreshToken: r.refreshToken, profile: null, provider: 'password' };
   useTokens(r);
   session.profile = await getDoc(`users/${r.localId}`, idToken);
+  await fetchRole(idToken);
   persist();
   return status();
 }
@@ -274,10 +284,9 @@ async function refresh() {
   try {
     const tok = await token();
     const profile = await getDoc(`users/${session.uid}`, tok);
-    if (profile) {
-      session.profile = profile;
-      persist();
-    }
+    if (profile) session.profile = profile;
+    await fetchRole(tok);
+    persist();
   } catch (e) {
     if (e.code !== 'OFFLINE') console.warn('compte :', e.message);
   }
@@ -315,4 +324,4 @@ async function saveProfile({ pseudo, name, bio, avatar }) {
 
 const providerConfig = () => config;
 
-module.exports = { init, enabled, status, refresh, signUp, signIn, signInWithGoogle, signInWithDiscord, completeProfile, providerConfig, signOut, resetPassword, saveProfile, checkPseudoFree, ageOf, MIN_AGE };
+module.exports = { init, enabled, status, refresh, accountRole, signUp, signIn, signInWithGoogle, signInWithDiscord, completeProfile, providerConfig, signOut, resetPassword, saveProfile, checkPseudoFree, ageOf, MIN_AGE };

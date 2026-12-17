@@ -34,6 +34,12 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // Rôles (owner, admin) : lisibles par les comptes connectés, modifiables seulement depuis la console Firebase
+    match /roles/{uid} {
+      allow get: if request.auth != null;
+      allow list, write: if false;
+    }
+
     match /usernames/{name} {
       // Savoir si un pseudo est libre, sans pouvoir lister tous les pseudos
       allow get: if true;

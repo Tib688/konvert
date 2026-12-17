@@ -1584,6 +1584,8 @@
   $('#cp-out').addEventListener('click', async () => {
     account = await k.accountSignOut();
     renderAccount();
+    profile = { ...profile, role: (await k.profileGet()).role };
+    renderProfile();
     $('#cp-pseudo').value = '';
     authStep('welcome');
   });
@@ -1688,6 +1690,9 @@
   $('#acc-out').addEventListener('click', async () => {
     account = await k.accountSignOut();
     renderAccount();
+    // Le badge et le panneau admin suivent le compte
+    profile = { ...profile, role: (await k.profileGet()).role };
+    renderProfile();
     toast('Tu es déconnecté', 'ok');
     openAuth('welcome');
   });
