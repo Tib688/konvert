@@ -62,7 +62,8 @@ const DEFAULT_SETTINGS = {
   profileBio: '',
   profileAvatar: '',
   notify: true,
-  tips: true, // astuces de Konverto en bas de l'écran
+  tips: true,
+  seenVersion: '', // dernière version dont on a montré les nouveautés // astuces de Konverto en bas de l'écran
   formatOptions: {}, // réglages choisis pour chaque format
   lastVersion: '',
   lastNotified: '', // dernière version signalée par une notification
@@ -71,6 +72,7 @@ const DEFAULT_SETTINGS = {
 };
 
 let win;
+const firstRun = !fs.existsSync(SETTINGS_FILE); // tout premier lancement sur cet ordinateur
 let settings = loadSettings();
 const jobs = new Map(); // id -> ChildProcess
 const cancelledEarly = new Set(); // annulés avant le lancement du processus
@@ -312,6 +314,7 @@ function killTree(child) {
   else child.kill('SIGTERM');
 }
 
+const sizeOf = (f) => { try { return fs.statSync(f).size; } catch { return null; } };
 function uniquePath(dir, base, ext, taken = new Set()) {
   let candidate = path.join(dir, `${base}.${ext}`);
   for (let i = 1; fs.existsSync(candidate) || taken.has(candidate); i++) candidate = path.join(dir, `${base} (${i}).${ext}`);
@@ -335,7 +338,7 @@ function buildDownloadArgs(o, opt, dir) {
   const audio = formats.FORMATS[o.format].kind === 'audio';
   const args = [
     '--newline', '--progress', '--no-simulate', '--no-mtime',
-    '--progress-template', 'download:PROG|%(progress._percent_str)s|%(progress._speed_str)s|%(progress._eta_str)s',
+    '--progress-template', 'download:PROG|%(progress._percent_str)s|%(progress._speed_str)s|%(progress._eta_str)s|%(progress.filename)s',
     '--print', 'before_dl:META|%(title)s|%(thumbnail)s',
     '--print', 'after_move:FILE|%(filepath)s',
     '--ffmpeg-location', FFMPEG,
@@ -427,6 +430,7 @@ async function startDownload(o) {
   let stderr = '';
   let lastFile = null;
   let buffer = '';
+  let part = 0, partName = null, item = 0;
   send('job', { id, status: 'running', percent: 0 });
 
   child.stdout.on('data', (chunk) => {
@@ -435,25 +439,32 @@ async function startDownload(o) {
     buffer = lines.pop();
     for (const line of lines) {
       if (line.startsWith('PROG|')) {
-        const [, pct, speed, eta] = line.split('|');
+        const [, pct, speed, eta, name = ''] = line.split('|');
         const percent = parseFloat(pct);
-        send('job', { id, status: 'running', percent: isNaN(percent) ? undefined : percent, speed: speed.trim(), eta: eta.trim() });
+        if (name !== partName) {
+          partName = name;
+          part += 1;
+        }
+        send('job', { id, status: 'running', percent: isNaN(percent) ? undefined : percent, speed: speed.trim(), eta: eta.trim(), part, item });
       } else if (line.startsWith('META|')) {
         const [, title, thumb] = line.split('|');
-        send('job', { id, title, thumbnail: thumb && thumb !== 'NA' ? thumb : null, percent: 0 });
+        item += 1;
+        part = 0;
+        partName = null;
+        send('job', { id, title, thumbnail: thumb && thumb !== 'NA' ? thumb : null, percent: 0, item });
       } else if (line.startsWith('FILE|')) {
         lastFile = line.slice(5);
         downloaded.push(lastFile);
         if (direct) send('job', { id, file: lastFile });
       } else if (/\[(ExtractAudio|Merger|VideoRemuxer|EmbedThumbnail|Metadata|FFmpeg)/.test(line)) {
-        send('job', { id, status: 'processing' });
+        send('job', { id, status: 'processing', percent: 0 });
       }
     }
   });
   child.stderr.on('data', (d) => {
     const s = d.toString('utf8');
     stderr += s;
-    if (/\[(ExtractAudio|Merger|VideoRemuxer|EmbedThumbnail)/.test(s)) send('job', { id, status: 'processing' });
+    if (/\[(ExtractAudio|Merger|VideoRemuxer|EmbedThumbnail)/.test(s)) send('job', { id, status: 'processing', percent: 0 });
   });
   child.on('error', (e) => {
     jobs.delete(id);
@@ -470,7 +481,7 @@ async function startDownload(o) {
       cleanup();
       return send('job', { id, status: 'error', error: friendlyError(lastErrorLine(stderr)) });
     }
-    if (direct) return send('job', { id, status: 'done', percent: 100, file: lastFile });
+    if (direct) return send('job', { id, status: 'done', percent: 100, file: lastFile, size: sizeOf(lastFile) });
     try {
       if (!downloaded.length) throw new Error('Le site n’a renvoyé aucun fichier');
       let out;
@@ -478,7 +489,7 @@ async function startDownload(o) {
         send('job', { id, status: 'processing', percent: 0 });
         out = await finishDownload(id, o, f, dir);
       }
-      send('job', { id, status: 'done', percent: 100, file: out });
+      send('job', { id, status: 'done', percent: 100, file: out, size: sizeOf(out) });
     } catch (e) {
       send('job', e.cancelled ? { id, status: 'cancelled' } : { id, status: 'error', error: e.message });
     } finally {
@@ -548,7 +559,7 @@ async function runFfmpeg(id, o, output, ctx) {
       while ((match = m.exec(d.toString()))) us = +match[1];
       if (us !== null && duration && Date.now() - lastSent > 120) {
         lastSent = Date.now();
-        send('job', { id, status: 'running', speed: '', eta: '', percent: Math.min(99.5, (us / 1e6 / duration) * 100) });
+        send('job', { id, status: ctx === 'dl' ? 'processing' : 'running', speed: '', eta: '', percent: Math.min(99.5, (us / 1e6 / duration) * 100) });
       }
     });
     const fail = (e) => {
@@ -583,7 +594,7 @@ async function startConvert(o) {
     output = uniquePath(dir, base, o.format, reserved);
     reserved.add(output);
     await runFfmpeg(id, o, output, 'cv');
-    send('job', { id, status: 'done', percent: 100, file: output });
+    send('job', { id, status: 'done', percent: 100, file: output, size: sizeOf(output) });
   } catch (e) {
     send('job', e.cancelled ? { id, status: 'cancelled' } : { id, status: 'error', error: e.message });
   } finally {
@@ -660,7 +671,7 @@ const attempt = (fn) => async (...a) => {
 
 /* ---------- IPC ---------- */
 
-ipcMain.handle('settings:get', () => settings);
+ipcMain.handle('settings:get', () => ({ ...settings, firstRun, appVersion: app.getVersion() }));
 
 /* Version installée, et dernière version publiée (sans réponse de GitHub : on ne dit rien) */
 const RELEASES = 'https://github.com/Tib688/konvert/releases/latest';

@@ -74,13 +74,14 @@
       loadAccess();
     }
     if (name === 'admin') loadAdmin();
+    if (name === 'help') $('#help-q').focus({ preventScroll: true });
   }
 
   $$('.go').forEach((b) => b.addEventListener('click', () => showView(b.dataset.view)));
   // Raccourcis clavier : pas d'animation, on bascule instantanément
   document.addEventListener('keydown', (e) => {
     if (!(IS_MAC ? e.metaKey : e.ctrlKey)) return;
-    const view = { 1: 'download', 2: 'convert', 3: 'profile', 4: 'settings' }[e.key];
+    const view = { 1: 'download', 2: 'convert', 3: 'profile', 4: 'settings', 5: 'help' }[e.key];
     if (view) {
       e.preventDefault();
       showView(view, { animate: false });
@@ -449,7 +450,13 @@
         <div class="job-actions"></div>
       </div>
       <div class="job-error" hidden></div>
-      <div class="bar"><i></i></div>`;
+      <div class="job-steps" aria-hidden="true">
+        <div class="step" data-step="0"><i></i><span>Lien</span></div>
+        <div class="step" data-step="1"><i></i><span>Téléchargement</span></div>
+        <div class="step" data-step="2"><i></i><span>Finition</span></div>
+      </div>
+      <div class="bar"><i></i></div>
+      <p class="job-say" aria-live="polite"><span class="say-what"></span><span class="say-num num"></span></p>`;
     $('#jobs').prepend(li);
     jobEls.set(id, li);
     return li;
@@ -491,17 +498,28 @@
 
     const known = typeof s.percent === 'number' && s.percent > 0;
     const active = ACTIVE.includes(s.status);
-    el.className = `job ${s.status || ''}${active && (!known || s.status === 'processing') ? ' indeterminate' : ''}`;
-    $('.bar i', el).style.transform = active && known && s.status !== 'processing' ? `scaleX(${Math.min(1, s.percent / 100)})` : '';
+    el.className = `job ${s.status || ''}${active && !known ? ' indeterminate' : ''}`;
+    const fill = active && known ? Math.min(1, s.percent / 100) : 0;
+    $('.bar i', el).style.transform = fill ? `scaleX(${fill})` : '';
 
-    let meta = STATUS_TEXT[s.status] || '';
-    if (s.status === 'running' && known) {
-      const parts = [`${s.percent.toFixed(0)}\u00a0%`];
-      if (s.speed && !/N\/A|Unknown/.test(s.speed)) parts.push(s.speed.replace('MiB', ' Mo').replace('KiB', ' Ko'));
-      if (s.eta && !/N\/A|Unknown/.test(s.eta)) parts.push(`reste ${s.eta}`);
-      meta = parts.join(' · ');
+    // Étapes d'un téléchargement : lien, téléchargement, finition
+    const step = { preparing: 0, running: 1, processing: 2 }[s.status] ?? (s.status === 'done' ? 3 : -1);
+    if (s.kind === 'download') {
+      if (step >= 0) s.lastStep = Math.min(step, 2);
+      for (const st of $$('.step', el)) {
+        const n = +st.dataset.step;
+        st.classList.toggle('done', step > n);
+        st.classList.toggle('now', step === n);
+        st.classList.toggle('stuck', FINISHED.includes(s.status) && s.status !== 'done' && s.lastStep === n);
+        $('i', st).style.setProperty('--f', step === n && known ? fill : 0);
+      }
     }
-    $('.meta-text', el).textContent = s.status === 'done' ? '' : meta;
+    el.classList.toggle('stepped', s.kind === 'download');
+
+    const say = progressText(s, known);
+    $('.say-what', el).textContent = say.line;
+    $('.say-num', el).textContent = say.num || '';
+    $('.meta-text', el).textContent = say.meta;
     $('.meta-text', el).title = s.file || '';
 
     const errEl = $('.job-error', el);
@@ -539,6 +557,51 @@
     }
     refreshCounters();
   }
+
+  // Ce qui se passe, dit simplement, et les chiffres utiles à côté
+  const nice = {
+    speed: (v) => (v && !/N\/A|Unknown/.test(v) ? v.replace(/([\d.]+)\s*([KMG])iB\/s/, (_, n, u) => `${(+n).toFixed(u === 'K' ? 0 : 1).replace('.', ',')} ${u}o/s`) : ''),
+    eta: (sec) => (sec == null || !isFinite(sec) ? '' : sec < 60 ? `reste ${Math.max(1, Math.round(sec))} s` : `reste ${Math.floor(sec / 60)} min ${String(Math.round(sec % 60)).padStart(2, '0')}`),
+    size: (b) => (b == null ? '' : b < 1e6 ? `${Math.max(1, Math.round(b / 1e3))} Ko` : b < 1e9 ? `${(b / 1e6).toFixed(1).replace('.', ',')} Mo` : `${(b / 1e9).toFixed(2).replace('.', ',')} Go`),
+  };
+  const etaSeconds = (v) => {
+    if (!v || /N\/A|Unknown/.test(v)) return null;
+    return v.split(':').reduce((t, x) => t * 60 + (+x || 0), 0);
+  };
+  // Estimation du temps restant quand l'outil n'en donne pas (mise au format, conversion)
+  function guessEta(s) {
+    const key = `${s.status}|${s.part || 0}|${s.item || 0}`;
+    if (s.etaKey !== key || !(s.percent > 0)) {
+      s.etaKey = key;
+      s.etaStart = performance.now();
+      s.etaFrom = s.percent || 0;
+      return null;
+    }
+    const done = s.percent - s.etaFrom;
+    const spent = (performance.now() - s.etaStart) / 1000;
+    if (done < 3 || spent < 1.5) return null;
+    return (spent / done) * (100 - s.percent);
+  }
+  function progressText(s, known) {
+    const fmt = (s.format || '').toLowerCase();
+    const pct = known ? `${Math.floor(s.percent)}\u00a0%` : '';
+    const join = (...a) => a.filter(Boolean).join(' · ');
+    const multi = s.item > 1 || s.source?.playlist ? `Vidéo ${s.item || 1} · ` : '';
+    if (s.status === 'done') return { line: 'Prêt', num: nice.size(s.size), meta: '' };
+    if (s.status === 'error') return { line: '', meta: 'Échec' };
+    if (s.status === 'cancelled') return { line: '', meta: 'Annulé' };
+    if (s.kind === 'convert') {
+      return { line: known ? `Conversion en .${fmt}` : 'Lecture du fichier…', meta: pct, num: nice.eta(guessEta(s)) };
+    }
+    if (s.status === 'preparing') return { line: 'Konvert lit le lien et choisit la meilleure qualité…', meta: '' };
+    if (s.status === 'running') {
+      const what = s.part > 1 ? 'Le son' : DIRECT_FORMATS.includes(fmt) ? 'La vidéo' : 'Le fichier';
+      return { line: multi + (known ? what : 'Connexion au site…'), meta: pct, num: join(nice.speed(s.speed), nice.eta(etaSeconds(s.eta))) };
+    }
+    const line = DIRECT_FORMATS.includes(fmt) ? 'Assemblage de l’image et du son…' : `Mise au format .${fmt}`;
+    return { line: multi + line, meta: pct, num: nice.eta(guessEta(s)) || (known ? '' : 'Presque fini') };
+  }
+  const DIRECT_FORMATS = ['mp4', 'mkv'];
 
   function removeJob(id) {
     const el = jobEls.get(id);
@@ -975,6 +1038,7 @@
     $('#set-cookies').value = s.cookiesBrowser || '';
     $('#set-notify').checked = s.notify !== false;
     $('#set-tips').checked = tipsOn = s.tips !== false;
+    checkNews(s);
     for (const key of Object.keys(formatOptions)) delete formatOptions[key];
     for (const [key, v] of Object.entries(s.formatOptions || {})) {
       const [ctx, fmt] = key.split(':');
@@ -1173,6 +1237,7 @@
       'Pour de la musique, choisis .mp3 : ça se lit sur tous les appareils.',
       '« Passage » garde seulement un morceau de la vidéo, par exemple de 1:20 à 2:05.',
       'Instagram ou une vidéo privée ne passe pas ? Active les cookies du navigateur dans les réglages.',
+      'Perdu ? La page Aide, dans le menu à gauche, montre tout en images.',
     ],
     convert: [
       'Glisse tes fichiers directement dans la fenêtre, pas besoin de les chercher.',
@@ -1230,6 +1295,99 @@
     clearTimeout(tipLeave);
     tipLeave = setTimeout(hideTip, 4000);
   });
+
+  /* ---------- Nouveautés, une fois après chaque mise à jour ---------- */
+
+  const NEWS = {
+    '1.4.6': [
+      ['download', 'Des téléchargements plus clairs', 'Chaque carte montre l’étape en cours : lien, téléchargement, finition. Avec la vitesse, le temps restant et la taille du fichier.'],
+      ['help', 'Une page Aide', 'Des guides en images et les questions fréquentes, avec une recherche. Elle est dans le menu à gauche.'],
+      ['spark', 'Konverto plus discret', 'Fini les grandes images : Konverto sort du bas de l’écran avec une astuce, puis repart.'],
+    ],
+  };
+  function checkNews(s) {
+    if (!s.appVersion || s.seenVersion === s.appVersion) return;
+    k.setSettings({ seenVersion: s.appVersion });
+    if (!s.firstRun && NEWS[s.appVersion]) openNews(s.appVersion);
+  }
+  function openNews(v) {
+    $('#news-version').textContent = `Version ${v}`;
+    $('#news-list').replaceChildren(...NEWS[v].map(([ic, title, text], i) => {
+      const li = document.createElement('li');
+      li.style.setProperty('--i', i);
+      li.innerHTML = `<span class="news-ic">${icon(ic)}</span><span><b></b><span></span></span>`;
+      $('b', li).textContent = title;
+      $('span > span', li).textContent = text;
+      return li;
+    }));
+    const m = $('#news-modal');
+    m.hidden = false;
+    m.classList.remove('leaving');
+    setTimeout(() => $('#news-ok').focus(), 50);
+  }
+  function closeNews() {
+    const m = $('#news-modal');
+    if (m.hidden) return;
+    m.classList.add('leaving');
+    setTimeout(() => { m.hidden = true; m.classList.remove('leaving'); }, 150);
+  }
+  $('#news-ok').addEventListener('click', closeNews);
+  $('#news-close').addEventListener('click', closeNews);
+  $('#news-help').addEventListener('click', () => { closeNews(); showView('help'); });
+  $('#news-modal').addEventListener('mousedown', (e) => e.target === e.currentTarget && closeNews());
+  document.addEventListener('keydown', (e) => e.key === 'Escape' && closeNews());
+  window.__openNews = openNews; // pour les tests
+
+  /* ---------- Aide ---------- */
+
+  // Recherche sans accents ni majuscules, et filtre par sujet
+  const plain = (t) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  let helpTopic = 'all';
+  function filterHelp() {
+    const words = plain($('#help-q').value.trim()).split(/\s+/).filter(Boolean);
+    let shown = 0;
+    for (const el of $$('#guides .guide, #faq details')) {
+      const topicOk = helpTopic === 'all' || el.dataset.topic.split(' ').includes(helpTopic);
+      const text = el.dataset.plain ||= plain(el.textContent);
+      const ok = topicOk && words.every((w) => text.includes(w));
+      el.hidden = !ok;
+      if (ok) shown += 1;
+      // Une recherche ouvre les réponses qui correspondent
+      if (el.tagName === 'DETAILS') el.open = ok && words.length > 0;
+    }
+    $('#faq').hidden = !$$('#faq details').some((d) => !d.hidden);
+    $('.help-faq-title').hidden = $('#faq').hidden;
+    $('#help-empty').hidden = shown > 0;
+  }
+  $('#help-q').addEventListener('input', filterHelp);
+  $('#help-q').addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && e.target.value) {
+      e.target.value = '';
+      filterHelp();
+    }
+  });
+  $('#help-chips').addEventListener('click', (e) => {
+    const chip = e.target.closest('.chip');
+    if (!chip) return;
+    helpTopic = chip.dataset.topic;
+    $$('#help-chips .chip').forEach((c) => c.setAttribute('aria-selected', String(c === chip)));
+    filterHelp();
+  });
+  $$('.help-go').forEach((b) => b.addEventListener('click', () => {
+    showView(b.dataset.go);
+    if (b.dataset.focus) {
+      const target = $(b.dataset.focus);
+      target.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+      target.classList.add('flash');
+      setTimeout(() => target.classList.remove('flash'), 1600);
+    }
+  }));
+  if (!IS_MAC) $$('.mod-key').forEach((k) => (k.textContent = 'Ctrl'));
+  // Une seule réponse ouverte à la fois, sauf pendant une recherche
+  $('#faq').addEventListener('toggle', (e) => {
+    if (!e.target.open || $('#help-q').value.trim()) return;
+    $$('#faq details[open]').forEach((d) => d !== e.target && (d.open = false));
+  }, true);
 
   /* ---------- Panneau admin ---------- */
 

@@ -37,6 +37,8 @@
     <symbol id="i-send" viewBox="0 0 24 24"><path d="M20.5 3.5 10 14M20.5 3.5l-6.5 17-4-6.5-6.5-4z"/></symbol>
     <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 12.5h9l1-12.5"/></symbol>
     <symbol id="i-scissors" viewBox="0 0 24 24"><circle cx="6.5" cy="6.5" r="2.5"/><circle cx="6.5" cy="17.5" r="2.5"/><path d="M8.5 8 19.5 18M8.5 16 19.5 6"/></symbol>
+    <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.6a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.2-2.4 3.7"/><path d="M12 17.2v.01"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="m15.5 15.5 4 4"/></symbol>
     <symbol id="i-chevron" viewBox="0 0 24 24"><path d="M7 10l5 5 5-5"/></symbol>
   </svg>
 
@@ -63,6 +65,9 @@
         </button>
         <button class="nav-item go" data-view="convert" data-c="convert" title="Convertir">
           <span class="nav-ic"><svg class="ic"><use href="#i-convert"/></svg></span><span>Convertir</span>
+        </button>
+        <button class="nav-item go" data-view="help" data-c="help" title="Aide">
+          <span class="nav-ic"><svg class="ic"><use href="#i-help"/></svg></span><span>Aide</span>
         </button>
       </nav>
 
@@ -329,6 +334,139 @@
         </div>
       </section>
 
+      <!-- Aide -->
+      <section class="view" id="view-help" data-view="help" hidden>
+        <header class="view-head page-head">
+          <h1>Aide</h1>
+          <p>Comment marche chaque chose dans Konvert, en images</p>
+        </header>
+
+        <div class="help-search">
+          <svg class="ic"><use href="#i-search"/></svg>
+          <input id="help-q" type="search" spellcheck="false" autocomplete="off" placeholder="Chercher : mp3, Instagram, sauvegarde…" aria-label="Chercher dans l’aide" />
+        </div>
+        <div class="help-chips" id="help-chips" role="tablist" aria-label="Sujets">
+          <button class="chip" data-topic="all" type="button" aria-selected="true">Tout</button>
+          <button class="chip" data-topic="download" type="button">Télécharger</button>
+          <button class="chip" data-topic="convert" type="button">Convertir</button>
+          <button class="chip" data-topic="profile" type="button">Profil</button>
+          <button class="chip" data-topic="settings" type="button">Réglages</button>
+        </div>
+
+        <div class="guides" id="guides">
+          <article class="guide wide" data-topic="download" data-c="download">
+            <div class="guide-text">
+              <span class="guide-tag">Télécharger</span>
+              <h2>Enregistrer une vidéo depuis un lien</h2>
+              <ol class="guide-steps">
+                <li><b>Copie le lien</b><span>Sur YouTube, TikTok, Instagram… avec « Partager », puis « Copier le lien ».</span></li>
+                <li><b>Colle-le dans Konvert</b><span>Dans la barre, ou n’importe où dans la fenêtre. Plusieurs liens d’un coup, ça marche aussi.</span></li>
+                <li><b>Choisis un format et lance</b><span>.mp4 si tu hésites, puis « Télécharger ».</span></li>
+              </ol>
+              <button class="btn ghost sm help-go" data-go="download" type="button">Ouvrir Télécharger</button>
+            </div>
+            <figure class="guide-shot"><picture><source srcset="img/help/paste-light.webp" media="(prefers-color-scheme: light)" /><img src="img/help/paste.webp" alt="La barre où coller un lien, avec les boutons Coller et Télécharger" loading="lazy" /></picture></figure>
+          </article>
+
+          <article class="guide" data-topic="download" data-c="download">
+            <div class="guide-text">
+              <span class="guide-tag">Télécharger</span>
+              <h2>Suivre un téléchargement</h2>
+              <ol class="guide-steps">
+                <li><b>Lien</b><span>Konvert lit le lien et choisit la meilleure qualité. Ça prend quelques secondes.</span></li>
+                <li><b>Téléchargement</b><span>La vidéo, puis souvent le son à part. La vitesse et le temps restant s’affichent à droite.</span></li>
+                <li><b>Finition</b><span>Konvert assemble l’image et le son, ou met le fichier au format choisi.</span></li>
+                <li><b>Prêt</b><span>La taille du fichier s’affiche. Clique la miniature pour le voir, ou glisse la carte vers le Bureau.</span></li>
+              </ol>
+            </div>
+            <figure class="guide-shot stack">
+              <picture><source srcset="img/help/progress-light.webp" media="(prefers-color-scheme: light)" /><img src="img/help/progress.webp" alt="Une carte de téléchargement en cours, avec les étapes Lien, Téléchargement et Finition" loading="lazy" /></picture>
+              <picture><source srcset="img/help/done-light.webp" media="(prefers-color-scheme: light)" /><img src="img/help/done.webp" alt="La même carte une fois terminée, marquée Prêt avec la taille du fichier" loading="lazy" /></picture>
+            </figure>
+          </article>
+
+          <article class="guide" data-topic="download convert" data-c="download">
+            <div class="guide-text">
+              <span class="guide-tag">Formats</span>
+              <h2>Choisir le bon format</h2>
+              <ol class="guide-steps">
+                <li><b>Vidéo</b><span>.mp4 se lit partout. .mov pour le montage, .mkv garde tout, .webm pour le web.</span></li>
+                <li><b>Son compressé</b><span>.mp3 pour la musique, .m4a pour les appareils Apple.</span></li>
+                <li><b>Sans perte</b><span>.flac et .wav gardent toute la qualité, mais les fichiers sont plus lourds.</span></li>
+              </ol>
+            </div>
+            <figure class="guide-shot"><picture><source srcset="img/help/formats-light.webp" media="(prefers-color-scheme: light)" /><img src="img/help/formats.webp" alt="La grille des formats : vidéo, son compressé et sans perte" loading="lazy" /></picture></figure>
+          </article>
+
+          <article class="guide wide" data-topic="convert" data-c="convert">
+            <div class="guide-text">
+              <span class="guide-tag">Convertir</span>
+              <h2>Changer le format d’un fichier</h2>
+              <ol class="guide-steps">
+                <li><b>Dépose tes fichiers</b><span>Glisse des vidéos ou des sons dans la zone, ou clique pour les choisir.</span></li>
+                <li><b>Choisis le format</b><span>.gif pour un mème, .mp3 pour garder que le son… Les réglages du format s’affichent à côté.</span></li>
+                <li><b>Récupère le résultat</b><span>Le nouveau fichier arrive à côté de l’original. Tu peux changer ça dans les Réglages.</span></li>
+              </ol>
+              <button class="btn ghost sm help-go" data-go="convert" type="button">Ouvrir Convertir</button>
+            </div>
+            <figure class="guide-shot"><picture><source srcset="img/help/convert-light.webp" media="(prefers-color-scheme: light)" /><img src="img/help/convert.webp" alt="La zone où déposer des vidéos ou des sons" loading="lazy" /></picture></figure>
+          </article>
+
+          <article class="guide wide" data-topic="profile" data-c="profile">
+            <div class="guide-text">
+              <span class="guide-tag">Profil</span>
+              <h2>Ton profil et ta bibliothèque</h2>
+              <ol class="guide-steps">
+                <li><b>Garde tes fichiers préférés</b><span>Le signet sur une carte terminée l’ajoute à ta bibliothèque.</span></li>
+                <li><b>Personnalise</b><span>« Modifier le profil » pour ton pseudo, ta photo et ta bio.</span></li>
+                <li><b>Rien ne se perd</b><span>Ton pseudo et ton profil sont sauvegardés à chaque changement.</span></li>
+              </ol>
+              <button class="btn ghost sm help-go" data-go="profile" type="button">Ouvrir mon profil</button>
+            </div>
+            <figure class="guide-shot"><picture><source srcset="img/help/profile-light.webp" media="(prefers-color-scheme: light)" /><img src="img/help/profile.webp" alt="La carte du profil avec le pseudo, les compteurs et le bouton Modifier le profil" loading="lazy" /></picture></figure>
+          </article>
+
+          <article class="guide wide" data-topic="settings" data-c="settings">
+            <div class="guide-text">
+              <span class="guide-tag">Réglages</span>
+              <h2>Sauvegarder et changer d’ordinateur</h2>
+              <ol class="guide-steps">
+                <li><b>Automatique</b><span>Konvert sauvegarde ton profil, tes réglages et ta bibliothèque chaque jour.</span></li>
+                <li><b>Revenir en arrière</b><span>Choisis une date et « Restaurer » si quelque chose a disparu.</span></li>
+                <li><b>Nouvel ordinateur</b><span>« Exporter » crée un fichier. Sur l’autre ordinateur, « Ouvrir » le remet en place.</span></li>
+              </ol>
+              <button class="btn ghost sm help-go" data-go="settings" type="button">Ouvrir les Réglages</button>
+            </div>
+            <figure class="guide-shot"><picture><source srcset="img/help/backup-light.webp" media="(prefers-color-scheme: light)" /><img src="img/help/backup.webp" alt="La section Sauvegarde des Réglages" loading="lazy" /></picture></figure>
+          </article>
+        </div>
+
+        <h2 class="section-title help-faq-title">Questions fréquentes</h2>
+        <div class="faq panel-card" id="faq">
+          <details data-topic="download settings"><summary>Où vont mes fichiers ?</summary><div class="faq-a"><p>Dans le dossier « Konvert » de tes Téléchargements. Tu peux le changer dans Réglages → Fichiers. Les conversions arrivent à côté du fichier d’origine, sauf si tu coupes « Conversions à côté de l’original ».</p></div></details>
+          <details data-topic="download"><summary>Pourquoi la vidéo puis le son, séparément ?</summary><div class="faq-a"><p>Beaucoup de sites envoient l’image et le son à part pour la meilleure qualité. Konvert télécharge les deux, puis les assemble pendant la Finition. Tu obtiens un seul fichier.</p></div></details>
+          <details data-topic="download settings"><summary>Le téléchargement échoue ou reste bloqué</summary><div class="faq-a"><p>Vérifie que le lien s’ouvre dans ton navigateur. Si oui, va dans Réglages → Dépannage et clique « Réparer » : Konvert remet à jour son outil de téléchargement. Puis clique « Réessayer » sur la carte.</p></div></details>
+          <details data-topic="download settings"><summary>Instagram, vidéo privée ou avec limite d’âge</summary><div class="faq-a"><p>Dans Réglages, choisis ton navigateur dans « Cookies du navigateur ». Il faut être connecté au site dans ce navigateur. Konvert pourra alors voir la vidéo comme toi.</p></div></details>
+          <details data-topic="download convert"><summary>Je veux seulement le son</summary><div class="faq-a"><p>Choisis .mp3 (ou .m4a pour Apple) avant de télécharger. Pour un fichier que tu as déjà, passe par Convertir.</p></div></details>
+          <details data-topic="download convert"><summary>Garder seulement un passage</summary><div class="faq-a"><p>Active « Passage » et écris le début et la fin, par exemple de 1:20 à 2:05. Ça marche pour un téléchargement comme pour une conversion.</p></div></details>
+          <details data-topic="download"><summary>Télécharger toute une playlist</summary><div class="faq-a"><p>Colle le lien de la playlist et active « Playlist entière ». La carte affiche quelle vidéo est en cours.</p></div></details>
+          <details data-topic="download"><summary>Annuler, renommer ou retrouver un fichier</summary><div class="faq-a"><p>Sur la carte : la croix annule, le crayon renomme, le dossier montre le fichier sur ton ordinateur. Tu peux aussi glisser la carte vers le Bureau ou un mail.</p></div></details>
+          <details data-topic="settings"><summary>Comment avoir la dernière version ?</summary><div class="faq-a"><p>Konvert vérifie toutes les 5 minutes. Quand une version est prête, « Mise à jour disponible » apparaît en bas à gauche. Tu peux aussi aller dans Réglages → Version → « Rechercher une mise à jour ».</p></div></details>
+          <details data-topic="settings"><summary>Raccourcis clavier</summary><div class="faq-a"><p><span class="kbd-line"><kbd class="mod-key">⌘</kbd><kbd>1</kbd> Télécharger</span><span class="kbd-line"><kbd class="mod-key">⌘</kbd><kbd>2</kbd> Convertir</span><span class="kbd-line"><kbd class="mod-key">⌘</kbd><kbd>3</kbd> Profil</span><span class="kbd-line"><kbd class="mod-key">⌘</kbd><kbd>4</kbd> Réglages</span><span class="kbd-line"><kbd class="mod-key">⌘</kbd><kbd>5</kbd> Aide</span></p></div></details>
+          <details data-topic="settings"><summary>Konverto et ses astuces</summary><div class="faq-a"><p>Konverto sort parfois du bas de l’écran pour donner un conseil, puis repart tout seul. La croix le cache jusqu’au prochain lancement. Pour ne plus le voir : Réglages → « Astuces de Konverto ».</p></div></details>
+          <details data-topic="profile settings"><summary>Konvert est vraiment gratuit ?</summary><div class="faq-a"><p>Oui. Pas de pub, pas de compte, pas d’abonnement. Tes fichiers restent sur ton ordinateur.</p></div></details>
+        </div>
+        <div class="help-empty" id="help-empty" hidden>
+          <b>Rien trouvé</b>
+          <span>Essaie un autre mot, comme « son », « dossier » ou « mise à jour ».</span>
+        </div>
+
+        <div class="help-foot panel-card">
+          <div class="row-text"><b>Toujours bloqué ?</b><span>« Réparer » règle la plupart des soucis de téléchargement.</span></div>
+          <button class="btn ghost sm help-go" data-go="settings" data-focus="#update-ytdlp" type="button">Aller à Réparer</button>
+        </div>
+      </section>
+
       <section class="view" id="view-settings" data-view="settings" hidden>
         <header class="view-head">
           <h1>Réglages</h1>
@@ -485,6 +623,21 @@
           <button class="btn ghost sm" id="preview-open" type="button"><svg class="ic"><use href="#i-play"/></svg>Ouvrir</button>
           <button class="icon-btn" id="preview-close" type="button" title="Fermer"><svg class="ic"><use href="#i-x"/></svg></button>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal" id="news-modal" hidden>
+    <div class="modal-card news-card" role="dialog" aria-modal="true" aria-labelledby="news-title">
+      <img class="news-ghost" src="img/peek.webp" alt="" />
+      <div class="modal-head">
+        <div><span class="news-kicker" id="news-version"></span><h2 id="news-title">Nouveau dans Konvert</h2></div>
+        <button class="icon-btn" id="news-close" type="button" title="Fermer"><svg class="ic"><use href="#i-x"/></svg></button>
+      </div>
+      <ul class="news-list" id="news-list"></ul>
+      <div class="modal-foot">
+        <button class="btn ghost" id="news-help" type="button">Voir l’aide</button>
+        <button class="btn primary" id="news-ok" type="button">C’est parti</button>
       </div>
     </div>
   </div>
